@@ -410,7 +410,7 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
                 {filteredProducts.map((item) => {
                   const discountPct = item.discount || (item.originalPrice && item.originalPrice > item.price
                     ? Math.round(((item.originalPrice - item.price) / item.originalPrice) * 100)
@@ -419,18 +419,18 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
                   return (
                     <div
                       key={item.id}
-                      className="group rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 hover:border-techla-500/60 p-4 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between"
+                      className="group rounded-2xl sm:rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 hover:border-techla-500/60 p-2.5 sm:p-4 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between"
                     >
                       <div>
                         {/* Image Showcase Box */}
                         <div
                           onClick={() => setSelectedProduct(item)}
-                          className="relative aspect-square rounded-2xl bg-slate-50 dark:bg-white/5 overflow-hidden border border-slate-200/80 dark:border-white/5 cursor-pointer flex items-center justify-center p-3"
+                          className="relative aspect-square rounded-xl sm:rounded-2xl bg-slate-50 dark:bg-white/5 overflow-hidden border border-slate-200/80 dark:border-white/5 cursor-pointer flex items-center justify-center p-2 sm:p-3"
                         >
                           {/* Badges */}
-                          <div className="absolute top-2.5 left-2.5 z-10 flex flex-col gap-1">
+                          <div className="absolute top-1.5 left-1.5 sm:top-2.5 sm:left-2.5 z-10 flex flex-col gap-1">
                             <span
-                              className={`px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider text-white shadow ${
+                              className={`px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-black uppercase tracking-wider text-white shadow ${
                                 item.inStock
                                   ? 'bg-emerald-500'
                                   : 'bg-rose-500'
@@ -440,7 +440,7 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
                             </span>
 
                             {discountPct && (
-                              <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 shadow">
+                              <span className="px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 shadow">
                                 {discountPct}% OFF
                               </span>
                             )}
@@ -453,24 +453,24 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
                               className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
                             />
                           ) : (
-                            <i className="fa-solid fa-box text-3xl text-slate-300 dark:text-slate-600" />
+                            <i className="fa-solid fa-box text-2xl sm:text-3xl text-slate-300 dark:text-slate-600" />
                           )}
 
                           {item.images && item.images.length > 1 && (
-                            <div className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/60 text-white text-[9px] font-bold flex items-center gap-1">
-                              <i className="fa-solid fa-images text-[8px]" /> {item.images.length}
+                            <div className="absolute bottom-1.5 right-1.5 px-1 py-0.5 rounded bg-black/60 text-white text-[8px] font-bold flex items-center gap-0.5">
+                              <i className="fa-solid fa-images text-[7px]" /> {item.images.length}
                             </div>
                           )}
                         </div>
 
                         {/* Item Details */}
-                        <div className="mt-3 space-y-1.5">
-                          <div className="flex items-center justify-between text-[11px] text-slate-400">
-                            <span className="font-bold text-techla-600 dark:text-cyanGlow uppercase tracking-wider truncate max-w-[150px]">
+                        <div className="mt-2 sm:mt-3 space-y-1">
+                          <div className="flex items-center justify-between text-[10px] text-slate-400">
+                            <span className="font-bold text-techla-600 dark:text-cyanGlow uppercase tracking-wider truncate max-w-[90px] sm:max-w-[150px]">
                               {item.category}
                             </span>
                             {item.brand && (
-                              <span className="font-semibold text-slate-600 dark:text-slate-300">
+                              <span className="font-semibold text-slate-600 dark:text-slate-300 truncate max-w-[60px] sm:max-w-[100px]">
                                 {item.brand}
                               </span>
                             )}
@@ -478,68 +478,64 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
 
                           <h4
                             onClick={() => setSelectedProduct(item)}
-                            className="font-heading text-sm font-bold text-slate-900 dark:text-white group-hover:text-techla-600 dark:group-hover:text-cyanGlow transition-colors line-clamp-2 cursor-pointer"
+                            className="font-heading text-xs sm:text-sm font-bold text-slate-900 dark:text-white group-hover:text-techla-600 dark:group-hover:text-cyanGlow transition-colors line-clamp-2 cursor-pointer leading-tight min-h-[32px] sm:min-h-[40px]"
                           >
                             {item.title}
                           </h4>
-
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
-                            {item.description || item.condition}
-                          </p>
                         </div>
                       </div>
 
                       {/* Pricing & Sense.lk Style Actions */}
-                      <div className="pt-3 border-t border-slate-100 dark:border-white/5 mt-3 space-y-2.5">
-                        <div className="flex items-baseline justify-between">
+                      <div className="pt-2 sm:pt-3 border-t border-slate-100 dark:border-white/5 mt-2 space-y-1.5 sm:space-y-2.5">
+                        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-0.5">
                           <div>
                             {item.originalPrice && item.originalPrice > item.price && (
-                              <span className="text-[11px] text-slate-400 line-through block font-tech">
+                              <span className="text-[10px] text-slate-400 line-through block font-tech leading-none">
                                 LKR {Number(item.originalPrice).toLocaleString()}
                               </span>
                             )}
-                            <span className="text-base font-extrabold font-tech text-slate-900 dark:text-white">
+                            <span className="text-xs sm:text-base font-extrabold font-tech text-slate-900 dark:text-white">
                               LKR {Number(item.price).toLocaleString()}
                             </span>
                           </div>
-                          <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
+                          <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold hidden sm:inline">
                             Agent Warranty
                           </span>
                         </div>
 
-                        <div className="space-y-2">
-                          <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1 sm:space-y-2">
+                          <div className="grid grid-cols-2 gap-1 sm:gap-2">
                             <button
                               onClick={() => {
                                 addToCart(item, 1, false);
                               }}
                               disabled={!item.inStock}
-                              className={`py-2 px-2 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md transition-all ${
+                              className={`py-1.5 sm:py-2 px-1 rounded-lg sm:rounded-xl text-white font-bold text-[10px] sm:text-xs flex items-center justify-center gap-1 shadow transition-all ${
                                 item.inStock
-                                  ? 'bg-techla-600 hover:bg-techla-700 shadow-techla-500/20 active:scale-95'
+                                  ? 'bg-techla-600 hover:bg-techla-700 active:scale-95'
                                   : 'bg-slate-400 cursor-not-allowed opacity-60'
                               }`}
                             >
-                              <i className="fa-solid fa-cart-plus text-xs" />
-                              <span>{item.inStock ? 'Add to Cart' : 'Sold Out'}</span>
+                              <i className="fa-solid fa-cart-plus text-[10px]" />
+                              <span className="truncate">{item.inStock ? 'Add' : 'Sold'}</span>
                             </button>
 
                             <button
                               onClick={() => checkoutWhatsApp(item)}
-                              className="py-2 px-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
+                              className="py-1.5 sm:py-2 px-1 rounded-lg sm:rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-bold text-[10px] sm:text-xs flex items-center justify-center gap-1 transition-all"
                             >
-                              <i className="fa-brands fa-whatsapp text-sm" />
+                              <i className="fa-brands fa-whatsapp text-xs" />
                               <span>Inquire</span>
                             </button>
                           </div>
 
                           <button
                             onClick={() => setQuotationProduct(item)}
-                            className="w-full py-1.5 px-2 rounded-xl bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-cyan-400 border border-blue-500/30 font-bold text-[11px] flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                            className="w-full py-1 px-1 rounded-lg sm:rounded-xl bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-cyan-400 border border-blue-500/30 font-bold text-[9px] sm:text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
                             title="Generate instant official PDF quotation"
                           >
-                            <i className="fa-solid fa-file-invoice text-xs" />
-                            <span>📄 Get Instant Quotation (PDF)</span>
+                            <i className="fa-solid fa-file-invoice text-[9px]" />
+                            <span className="truncate">Quotation (PDF)</span>
                           </button>
                         </div>
                       </div>

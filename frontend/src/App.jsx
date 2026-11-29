@@ -45,49 +45,54 @@ function StoreFront() {
       {/* Sliding Order Tray */}
       <CartDrawer />
 
-      {/* MOBILE ONLY: Instant Sticky Quick-Category Bar at the very top */}
-      <MobileQuickCategoryBar
-        activeCategory={activeCategory}
-        onSelectCategory={handleSelectCategory}
-        searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
-      />
-
-      <main className="relative z-10">
-        {/* 1. Buying & Selling Hero Banner */}
-        <ShopHero />
-
-        {/* 2. Live Verified Product Ticker */}
-        <LivePartsMarquee />
-
-        {/* 3. Sense.lk Style Curated Promos & Deals (Hot Deals, Home Appliances, Tech) */}
-        <CuratedSections onSelectCategory={handleSelectCategory} />
-
-        {/* 4. Category Selector Bar */}
-        <CategoryBar
+      {/* Main Container - Padded below fixed Navbar so content is NEVER clipped */}
+      <div className="pt-[64px] sm:pt-[98px]">
+        {/* MOBILE ONLY: Single Sticky Category Bar */}
+        <MobileQuickCategoryBar
           activeCategory={activeCategory}
-          setActiveCategory={setActiveCategory}
+          onSelectCategory={handleSelectCategory}
         />
 
-        {/* 5. Sense.lk Style Sourcing Catalog with Left Filter Sidebar */}
-        <HardwareStore
-          activeCategory={activeCategory}
-          setActiveCategory={setActiveCategory}
-          searchQuery={searchQuery}
-        />
+        <main className="relative z-10">
+          {/* 1. Buying & Selling Hero Banner (Hidden on mobile for ultra-fast product browsing like Daraz/Amazon) */}
+          <div className="hidden sm:block">
+            <ShopHero />
+          </div>
 
-        {/* 6. Custom Sourcing Form */}
-        <CustomSourcingSection />
+          {/* 2. Live Verified Product Ticker */}
+          <LivePartsMarquee />
 
-        {/* 7. Secondary Solutions Banner */}
-        <SolutionsBanner />
+          {/* 3. Sense.lk Style Curated Promos & Deals (Hot Deals, Home Appliances, Tech) */}
+          <CuratedSections onSelectCategory={handleSelectCategory} />
 
-        {/* 8. About Pvt Ltd & Warranty Assurance */}
-        <AboutPvtLtd />
+          {/* 4. Desktop Category Selector Bar (Hidden on Mobile to remove duplicate clutter) */}
+          <div className="hidden sm:block">
+            <CategoryBar
+              activeCategory={activeCategory}
+              setActiveCategory={setActiveCategory}
+            />
+          </div>
 
-        {/* 9. Direct Inquiry / Consultation Form */}
-        <ContactForm />
-      </main>
+          {/* 5. Sense.lk Style Sourcing Catalog with Left Filter Sidebar */}
+          <HardwareStore
+            activeCategory={activeCategory}
+            setActiveCategory={setActiveCategory}
+            searchQuery={searchQuery}
+          />
+
+          {/* 6. Custom Sourcing Form */}
+          <CustomSourcingSection />
+
+          {/* 7. Secondary Solutions Banner */}
+          <SolutionsBanner />
+
+          {/* 8. About Pvt Ltd & Warranty Assurance */}
+          <AboutPvtLtd />
+
+          {/* 9. Direct Inquiry / Consultation Form */}
+          <ContactForm />
+        </main>
+      </div>
 
       {/* Footer */}
       <Footer />

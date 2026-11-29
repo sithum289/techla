@@ -9,6 +9,7 @@ import { STORE_CATEGORIES } from '../constants/categories';
 export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [megaMenuOpen, setMegaMenuOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [hotline, setHotline] = useState('+94 77 123 4567');
   const [whatsappNum, setWhatsappNum] = useState('94771234567');
   const { theme, toggleTheme } = useTheme();
@@ -69,27 +70,37 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
       </div>
 
       {/* Main Header */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4 relative">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2 sm:gap-4 relative">
         
-        {/* Brand Logo */}
-        <Link to="/" className="flex items-center gap-3 shrink-0 group">
-          <div className="relative w-12 h-12 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 group-hover:border-techla-500 transition-all p-1 shadow-sm">
-            <TechlaLogo className="w-full h-full" />
-          </div>
-          <div className="flex flex-col">
-            <div className="flex items-center gap-2">
-              <span className="font-heading font-black text-2xl tracking-wider text-slate-900 dark:text-white">
-                TECH<span className="text-techla-600 dark:text-cyan-400">LA</span>
-              </span>
-              <span className="text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-techla-50 dark:bg-techla-500/20 text-techla-700 dark:text-cyan-300 border border-techla-200 dark:border-techla-400/30">
-                ELECTRONICS & APPLIANCES
+        {/* Left: Mobile Menu Trigger + Brand Logo */}
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <button
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="lg:hidden w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-white"
+            aria-label="Toggle navigation menu"
+          >
+            <i className={`fa-solid ${mobileMenuOpen ? 'fa-xmark text-base' : 'fa-bars text-sm'}`} />
+          </button>
+
+          <Link to="/" className="flex items-center gap-2 sm:gap-3 group">
+            <div className="relative w-9 h-9 sm:w-12 sm:h-12 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 group-hover:border-techla-500 transition-all p-1 shadow-sm">
+              <TechlaLogo className="w-full h-full" />
+            </div>
+            <div className="flex flex-col">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="font-heading font-black text-lg sm:text-2xl tracking-wider text-slate-900 dark:text-white">
+                  TECH<span className="text-techla-600 dark:text-cyan-400">LA</span>
+                </span>
+                <span className="hidden sm:inline-block text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-techla-50 dark:bg-techla-500/20 text-techla-700 dark:text-cyan-300 border border-techla-200 dark:border-techla-400/30">
+                  ELECTRONICS & APPLIANCES
+                </span>
+              </div>
+              <span className="text-[8px] sm:text-[10px] uppercase font-tech tracking-wider text-slate-500 dark:text-slate-400">
+                Appliances • Phones • PC • CCTV
               </span>
             </div>
-            <span className="text-[10px] uppercase font-tech tracking-widest text-slate-500 dark:text-slate-400">
-              Home Appliances • Mobile • Computers • CCTV
-            </span>
-          </div>
-        </Link>
+          </Link>
+        </div>
 
         {/* Sense.lk Style "Shop Categories" Mega Menu Trigger */}
         <div className="hidden lg:block relative">
@@ -162,7 +173,7 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
         </div>
 
         {/* Navigation Links & Actions */}
-        <div className="flex items-center gap-3 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-4 shrink-0">
           <nav className="hidden xl:flex items-center gap-5 text-xs font-bold uppercase tracking-wider">
             <a href="#store" className="text-slate-700 dark:text-slate-200 hover:text-techla-600 dark:hover:text-cyan-400 transition-colors">
               Catalog
@@ -175,10 +186,20 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
             </a>
           </nav>
 
+          {/* Mobile Search Toggle Icon */}
+          <button
+            onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
+            className="md:hidden w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-white transition-all active:scale-95"
+            title="Search Products"
+            aria-label="Search"
+          >
+            <i className={`fa-solid ${mobileSearchOpen ? 'fa-xmark text-rose-500' : 'fa-magnifying-glass text-techla-500 dark:text-cyan-400'} text-sm`} />
+          </button>
+
           {/* Theme Switcher */}
           <button
             onClick={toggleTheme}
-            className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-200 flex items-center justify-center transition-all active:scale-95"
             title="Toggle Light / Dark mode"
           >
             {theme === 'dark' ? (
@@ -194,9 +215,9 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
               {isAdmin ? (
                 <Link
                   to="/admin"
-                  className="px-3 py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5 transition-all"
+                  className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5 transition-all"
                 >
-                  <i className="fa-solid fa-shield-halved" />
+                  <i className="fa-solid fa-shield-halved text-xs" />
                   <span className="hidden sm:inline">Admin</span>
                 </Link>
               ) : (
@@ -207,7 +228,7 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
               )}
               <button
                 onClick={logout}
-                className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-rose-500/10 hover:text-rose-500 text-slate-500 flex items-center justify-center transition-colors"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-rose-500/10 hover:text-rose-500 text-slate-500 flex items-center justify-center transition-colors"
                 title="Logout"
               >
                 <i className="fa-solid fa-right-from-bracket text-xs" />
@@ -216,7 +237,7 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
           ) : (
             <button
               onClick={() => setIsAuthModalOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-white font-bold text-xs flex items-center gap-1.5 transition-all"
+              className="hidden sm:flex px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-white font-bold text-xs items-center gap-1.5 transition-all"
             >
               <i className="fa-solid fa-user text-techla-500 text-xs" />
               <span>Sign In</span>
@@ -226,7 +247,8 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
           {/* Cart Drawer Trigger */}
           <button
             onClick={() => setIsCartOpen(true)}
-            className="relative px-3.5 sm:px-4 py-2.5 rounded-xl bg-techla-600 hover:bg-techla-700 dark:bg-gradient-to-r dark:from-cyan-500 dark:to-techla-500 text-white font-extrabold text-xs shadow-md shadow-techla-600/30 flex items-center gap-2 transition-all transform active:scale-95"
+            className="relative px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-techla-600 hover:bg-techla-700 dark:bg-gradient-to-r dark:from-cyan-500 dark:to-techla-500 text-white font-extrabold text-xs shadow-md shadow-techla-600/30 flex items-center gap-1.5 sm:gap-2 transition-all transform active:scale-95"
+            aria-label="Shopping Cart"
           >
             <i className="fa-solid fa-cart-shopping text-sm" />
             <span className="hidden sm:inline">Cart</span>
@@ -236,47 +258,43 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
               </span>
             )}
           </button>
-
-          {/* Mobile Menu Button */}
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="lg:hidden w-10 h-10 rounded-xl bg-slate-100 dark:bg-white/10 border border-slate-200 dark:border-white/10 flex items-center justify-center text-slate-700 dark:text-white"
-          >
-            <i className={`fa-solid ${mobileMenuOpen ? 'fa-xmark' : 'fa-bars'}`} />
-          </button>
         </div>
       </div>
 
-      {/* SENSE.LK STYLE DEDICATED MOBILE FULL-WIDTH SEARCH BAR (Always docked under header on phone) */}
-      <div className="md:hidden px-3.5 py-2.5 bg-slate-100/90 dark:bg-[#050b18]/95 border-t border-slate-200 dark:border-white/10">
-        <div className="relative w-full flex items-center">
-          <input
-            type="text"
-            value={searchQuery || ''}
-            onChange={(e) => onSearchChange && onSearchChange(e.target.value)}
-            placeholder="Search Products, Brands, Models (e.g. Singer, Samsung, RTX)..."
-            className="w-full pl-10 pr-20 py-2.5 rounded-full bg-white dark:bg-white/10 border-2 border-techla-500/50 dark:border-cyan-400/50 text-xs font-semibold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-techla-600 focus:ring-2 focus:ring-techla-500/20 shadow-md transition-all"
-          />
-          <i className="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-techla-600 dark:text-cyan-400 text-sm" />
-          
-          <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-1">
-            {searchQuery && (
+      {/* SENSE.LK STYLE EXPANDABLE MOBILE SEARCH BAR (Opens ONLY when clicking Search Icon) */}
+      {mobileSearchOpen && (
+        <div className="md:hidden px-3.5 py-2.5 bg-slate-100 dark:bg-[#050b18] border-t border-slate-200 dark:border-white/10 animate-in slide-in-from-top-2 duration-150">
+          <div className="relative w-full flex items-center">
+            <input
+              type="text"
+              autoFocus
+              value={searchQuery || ''}
+              onChange={(e) => onSearchChange && onSearchChange(e.target.value)}
+              placeholder="Search Fridge, Washer, RTX, iPhone..."
+              className="w-full pl-10 pr-20 py-2.5 rounded-full bg-white dark:bg-white/10 border-2 border-techla-500/50 dark:border-cyan-400/50 text-xs font-semibold text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-techla-600 shadow-md transition-all"
+            />
+            <i className="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-techla-600 dark:text-cyan-400 text-sm" />
+            
+            <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-1">
+              {searchQuery && (
+                <button
+                  onClick={() => onSearchChange && onSearchChange('')}
+                  className="w-6 h-6 rounded-full bg-slate-200 dark:bg-white/10 text-slate-500 hover:text-rose-500 flex items-center justify-center text-xs"
+                >
+                  <i className="fa-solid fa-xmark" />
+                </button>
+              )}
               <button
-                onClick={() => onSearchChange && onSearchChange('')}
-                className="w-6 h-6 rounded-full bg-slate-200 dark:bg-white/10 text-slate-500 hover:text-rose-500 flex items-center justify-center text-xs"
+                type="button"
+                onClick={() => setMobileSearchOpen(false)}
+                className="px-3 py-1 rounded-full bg-techla-600 text-white font-bold text-[11px] shadow transition-all active:scale-95"
               >
-                <i className="fa-solid fa-xmark" />
+                Done
               </button>
-            )}
-            <button
-              type="button"
-              className="px-3 py-1 rounded-full bg-techla-600 text-white font-bold text-[11px] shadow transition-all active:scale-95"
-            >
-              Find
-            </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (

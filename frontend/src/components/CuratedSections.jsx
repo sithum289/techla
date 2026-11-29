@@ -1,17 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { useCart } from '../context/CartContext';
 import ProductDetailModal from './ProductDetailModal';
+import { API_BASE_URL } from '../constants/api';
+import { FALLBACK_PRODUCTS } from '../constants/fallbackProducts';
 
 export default function CuratedSections({ onSelectCategory }) {
   const { addToCart, setIsCartOpen } = useCart();
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(FALLBACK_PRODUCTS);
   const [selectedProduct, setSelectedProduct] = useState(null);
 
   useEffect(() => {
-    fetch('http://localhost:5000/api/products')
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data) => setProducts(data))
-      .catch((err) => console.error(err));
+    fetch(`${API_BASE_URL}/products`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setProducts(data);
+        }
+      })
+      .catch((err) => console.log('Using default curated products:', err));
   }, []);
 
   // Split products into Sense.lk style curated blocks
@@ -31,15 +37,15 @@ export default function CuratedSections({ onSelectCategory }) {
     return (
       <div
         key={p.id}
-        className="group rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 p-4 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between"
+        className="group rounded-2xl sm:rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 p-2.5 sm:p-4 shadow-sm hover:shadow-xl transition-all flex flex-col justify-between"
       >
         <div>
           <div
             onClick={() => setSelectedProduct(p)}
-            className="relative aspect-square rounded-2xl bg-slate-50 dark:bg-white/5 overflow-hidden flex items-center justify-center p-3 cursor-pointer"
+            className="relative aspect-square rounded-xl sm:rounded-2xl bg-slate-50 dark:bg-white/5 overflow-hidden flex items-center justify-center p-2 sm:p-3 cursor-pointer"
           >
             {discountPct && (
-              <span className="absolute top-2.5 right-2.5 z-10 px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 shadow">
+              <span className="absolute top-1.5 right-1.5 sm:top-2.5 sm:right-2.5 z-10 px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 shadow">
                 {discountPct}% OFF
               </span>
             )}
@@ -50,8 +56,8 @@ export default function CuratedSections({ onSelectCategory }) {
             )}
           </div>
 
-          <div className="mt-3 space-y-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-techla-600 dark:text-cyan-400">
+          <div className="mt-2 sm:mt-3 space-y-0.5 sm:space-y-1">
+            <span className="text-[9px] sm:text-[10px] font-bold uppercase tracking-wider text-techla-600 dark:text-cyan-400">
               {p.category}
             </span>
             <h4
@@ -63,13 +69,13 @@ export default function CuratedSections({ onSelectCategory }) {
           </div>
         </div>
 
-        <div className="pt-3 border-t border-slate-100 dark:border-white/5 mt-3 space-y-2">
-          <div className="flex items-baseline justify-between">
-            <span className="font-tech text-base font-extrabold text-slate-900 dark:text-white">
+        <div className="pt-2 sm:pt-3 border-t border-slate-100 dark:border-white/5 mt-2 sm:mt-3 space-y-1.5 sm:space-y-2">
+          <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-2">
+            <span className="font-tech text-xs sm:text-base font-extrabold text-slate-900 dark:text-white">
               LKR {Number(p.price).toLocaleString()}
             </span>
             {p.originalPrice && p.originalPrice > p.price && (
-              <span className="font-tech text-xs text-slate-400 line-through">
+              <span className="font-tech text-[10px] sm:text-xs text-slate-400 line-through">
                 LKR {Number(p.originalPrice).toLocaleString()}
               </span>
             )}
@@ -81,11 +87,11 @@ export default function CuratedSections({ onSelectCategory }) {
               setIsCartOpen(true);
             }}
             disabled={!p.inStock}
-            className={`w-full py-2 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all ${
+            className={`w-full py-1.5 sm:py-2 rounded-xl text-white font-bold text-[10px] sm:text-xs flex items-center justify-center gap-1 sm:gap-1.5 transition-all ${
               p.inStock ? 'bg-techla-600 hover:bg-techla-700 active:scale-95' : 'bg-slate-400 cursor-not-allowed opacity-60'
             }`}
           >
-            <i className="fa-solid fa-cart-plus text-xs" />
+            <i className="fa-solid fa-cart-plus text-[10px] sm:text-xs" />
             <span>{p.inStock ? 'Add to Cart' : 'Sold Out'}</span>
           </button>
         </div>
@@ -117,7 +123,7 @@ export default function CuratedSections({ onSelectCategory }) {
               </a>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 relative z-10">
+            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 relative z-10">
               {dealProducts.map(renderProductCard)}
             </div>
           </div>
@@ -131,7 +137,7 @@ export default function CuratedSections({ onSelectCategory }) {
             <div>
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                <h3 className="font-heading text-xl font-bold text-slate-900 dark:text-white">
+                <h3 className="font-heading text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
                   🏠 Home & Kitchen Appliances
                 </h3>
               </div>
@@ -147,7 +153,7 @@ export default function CuratedSections({ onSelectCategory }) {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-5">
             {homeAppliances.map(renderProductCard)}
           </div>
         </section>
@@ -160,7 +166,7 @@ export default function CuratedSections({ onSelectCategory }) {
             <div>
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-cyan-500" />
-                <h3 className="font-heading text-xl font-bold text-slate-900 dark:text-white">
+                <h3 className="font-heading text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
                   💻 Mobile, Laptops & IT Hardware
                 </h3>
               </div>
@@ -176,7 +182,7 @@ export default function CuratedSections({ onSelectCategory }) {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-5">
             {techGadgets.map(renderProductCard)}
           </div>
         </section>
