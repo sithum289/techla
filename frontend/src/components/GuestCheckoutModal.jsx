@@ -161,15 +161,26 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     )}`;
 
   return (
-    <div className="fixed inset-0 z-[280] flex items-center justify-center p-3 sm:p-4">
-      <div className="absolute inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose} />
+    <div className="fixed inset-0 z-[500] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose} />
 
-      <div className="relative w-full max-w-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 rounded-3xl p-5 sm:p-7 shadow-2xl z-10 animate-in fade-in zoom-in-95 max-h-[92vh] overflow-y-auto">
+      {/* Viewport-pinned Close Button (Never clipped on mobile or desktop) */}
+      <button
+        onClick={onClose}
+        aria-label="Close Checkout"
+        className="fixed top-3 right-3 sm:top-5 sm:right-6 z-[550] px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-extrabold text-xs sm:text-sm tracking-wide shadow-2xl ring-4 ring-black/50 border border-white/30 flex items-center gap-1.5 cursor-pointer transition-all"
+      >
+        <i className="fa-solid fa-xmark text-sm sm:text-base" />
+        <span>CLOSE (✕)</span>
+      </button>
+
+      <div className="relative w-full max-w-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-2xl z-10 animate-in fade-in zoom-in-95 max-h-[92vh] overflow-y-auto my-auto">
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 sm:right-5 sm:top-5 w-8 h-8 rounded-full bg-slate-100 dark:bg-white/5 text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center justify-center transition-all"
+          className="absolute right-4 top-4 sm:right-5 sm:top-5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-rose-500 hover:text-white text-slate-500 dark:text-slate-300 text-xs font-bold flex items-center gap-1 transition-all"
         >
           <i className="fa-solid fa-xmark text-sm" />
+          <span className="hidden sm:inline">Close</span>
         </button>
 
         {orderSuccess ? (

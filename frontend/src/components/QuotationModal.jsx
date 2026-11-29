@@ -19,28 +19,28 @@ export default function QuotationModal({ isOpen, onClose, items, totalAmount }) 
   };
 
   return (
-    <div className="fixed inset-0 z-[400] flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto">
+    <div className="fixed inset-0 z-[600] flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto">
       {/* Backdrop */}
       <div className="fixed inset-0 bg-black/85 backdrop-blur-sm" onClick={onClose} />
 
-      {/* INDEPENDENT VIEWPORT-FIXED CLOSE BUTTON (Always visible at top-right of screen) */}
+      {/* Floating High-Visibility Close Button - Always on Top */}
       <button
         onClick={onClose}
         aria-label="Close Quotation"
-        className="fixed top-3 right-3 sm:top-5 sm:right-6 z-[450] px-4 py-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs sm:text-sm tracking-wide shadow-2xl ring-4 ring-black/40 hover:scale-105 active:scale-95 transition-all flex items-center gap-2 cursor-pointer border border-white/20 print:hidden"
+        className="fixed top-3 right-3 sm:top-5 sm:right-6 z-[650] px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-extrabold text-xs sm:text-sm tracking-wide shadow-2xl ring-4 ring-black/50 border border-white/30 flex items-center gap-1.5 cursor-pointer print:hidden transition-all"
       >
-        <i className="fa-solid fa-xmark text-base" />
+        <i className="fa-solid fa-xmark text-sm sm:text-base" />
         <span>CLOSE (✕)</span>
       </button>
 
-      <div className="relative w-full max-w-4xl bg-white text-slate-900 rounded-3xl shadow-2xl z-10 my-auto overflow-hidden max-h-[92vh] flex flex-col">
+      <div className="relative w-full max-w-4xl bg-white text-slate-900 rounded-2xl sm:rounded-3xl shadow-2xl z-10 my-auto overflow-hidden max-h-[92vh] flex flex-col">
         
         {/* Controls Bar (Not Printed) */}
-        <div className="print:hidden px-4 sm:px-6 py-3 bg-slate-900 text-white flex items-center justify-between shrink-0 sticky top-0 z-20">
+        <div className="print:hidden px-3.5 sm:px-6 py-3 bg-slate-900 text-white flex items-center justify-between shrink-0 sticky top-0 z-20">
           <div className="flex items-center gap-2">
             <i className="fa-solid fa-file-invoice text-cyan-400" />
-            <span className="font-heading font-bold text-xs uppercase tracking-wider">
-              TECHLA Official Quotation Generator
+            <span className="font-heading font-bold text-xs uppercase tracking-wider truncate max-w-[200px] sm:max-w-none">
+              Quotation Generator
             </span>
           </div>
 
@@ -48,19 +48,19 @@ export default function QuotationModal({ isOpen, onClose, items, totalAmount }) 
             {isGenerated && (
               <button
                 onClick={handlePrint}
-                className="px-3 sm:px-4 py-1.5 rounded-xl bg-techla-600 hover:bg-techla-500 text-white font-bold text-xs flex items-center gap-2 shadow-md transition-all active:scale-95"
+                className="px-3 sm:px-4 py-1.5 rounded-xl bg-techla-600 hover:bg-techla-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-md transition-all active:scale-95"
               >
-                <i className="fa-solid fa-print text-sm" />
+                <i className="fa-solid fa-print text-xs" />
                 <span className="hidden sm:inline">Print / Save as PDF</span>
                 <span className="sm:hidden">Print</span>
               </button>
             )}
             <button
               onClick={onClose}
-              className="px-3 py-1 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black flex items-center gap-1 shadow transition-all active:scale-95 cursor-pointer"
             >
-              <i className="fa-solid fa-xmark" />
-              <span>Dismiss</span>
+              <i className="fa-solid fa-xmark text-sm" />
+              <span>Close</span>
             </button>
           </div>
         </div>
@@ -160,13 +160,22 @@ export default function QuotationModal({ isOpen, onClose, items, totalAmount }) 
                   />
                 </div>
 
-                <button
-                  type="submit"
-                  className="w-full py-3 rounded-xl bg-techla-600 hover:bg-techla-700 text-white font-bold text-sm shadow-lg shadow-techla-600/25 transition-all flex items-center justify-center gap-2"
-                >
-                  <i className="fa-solid fa-file-pdf" />
-                  <span>Generate Official Quotation Document</span>
-                </button>
+                <div className="flex items-center gap-2 sm:gap-3 pt-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs sm:text-sm transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="flex-1 py-3 rounded-xl bg-techla-600 hover:bg-techla-700 text-white font-bold text-xs sm:text-sm shadow-lg shadow-techla-600/25 transition-all flex items-center justify-center gap-2 active:scale-95"
+                  >
+                    <i className="fa-solid fa-file-pdf" />
+                    <span>Generate Official Quotation Document</span>
+                  </button>
+                </div>
               </form>
             </div>
           ) : (
