@@ -48,9 +48,9 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     whatsappNumber: '94771234567',
     hotlinePhone: '+94 77 123 4567',
     paymentHotline: '+94 77 123 4567',
-    codAvailableArea: 'Matale & Surrounding Area Only (මාතලේ සහ ඒ අවට ප්‍රදේශ සඳහා පමණි)',
-    kokoInstructions: 'Koko 3-month installment payment. Transfer or contact hotline/WhatsApp for payment approval.',
-    helaPayInstructions: 'Scan LankaQR / HelaPay with any Sri Lankan bank app (Commercial, Sampath, BOC, FriMi) and send receipt to WhatsApp.',
+    codAvailableArea: 'Cash on Delivery Available for Matale & Surrounding Area Only',
+    kokoInstructions: 'Pay in 3 interest-free monthly installments with Koko. Instant payment link provided after placing order.',
+    helaPayInstructions: 'Scan LankaQR / HelaPay with any Sri Lankan bank app (Commercial, Sampath, BOC, FriMi) and send transfer slip to WhatsApp.',
   });
 
   const [loading, setLoading] = useState(false);
@@ -211,19 +211,19 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
               {orderSuccess.paymentMethod !== 'cod' ? (
                 <div className="space-y-1.5">
                   <p className="text-xs text-slate-700 dark:text-slate-300 font-semibold leading-relaxed">
-                    📸 <strong>කරුණාකර ඔබගේ Bank Deposit Slip / Transaction Screenshot එක WhatsApp කරන්න.</strong>
+                    📸 <strong>Please share your Bank Deposit Slip / Transaction Screenshot via WhatsApp.</strong>
                   </p>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Order Ref: <strong>#{orderSuccess.id.slice(0, 8).toUpperCase()}</strong> සමග WhatsApp අංක <strong>+{settings.whatsappNumber}</strong> වෙත එවන්න. එවිට ඔබගේ Order එක ප්‍රමුඛතාවය මත Dispatch කෙරේ.
+                    Send the payment receipt along with your Order Reference <strong>#{orderSuccess.id.slice(0, 8).toUpperCase()}</strong> to our official WhatsApp at <strong>+{settings.whatsappNumber}</strong> for priority order verification and dispatch.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-1">
                   <p className="text-xs text-emerald-800 dark:text-emerald-400 font-bold">
-                    🚚 Cash on Delivery (Matale Area Special Delivery)
+                    🚚 Cash on Delivery (Matale Area Dedicated Delivery)
                   </p>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    භාණ්ඩය ලැබුණු පසු මුදල් ලබාදෙන්න. අපගේ නියෝජිතයෙකු <span className="font-bold">{orderSuccess.customerPhone}</span> අංකයට කතා කර Delivery වේලාව තහවුරු කරනු ඇත.
+                    Pay upon physical delivery. Our dispatch representative will call or message your number <span className="font-bold">{orderSuccess.customerPhone}</span> to confirm the delivery schedule.
                   </p>
                 </div>
               )}
@@ -523,10 +523,10 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                   <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border-2 border-amber-400/50 text-xs space-y-2.5">
                     <div className="flex items-center gap-2 font-black text-amber-900 dark:text-amber-300 text-xs sm:text-sm">
                       <i className="fa-solid fa-triangle-exclamation text-amber-500 text-base" />
-                      <span>{settings.codAvailableArea || 'Matale Area Delivery Notice'}</span>
+                      <span>{settings.codAvailableArea || 'Cash on Delivery: Matale Area Only'}</span>
                     </div>
                     <p className="text-slate-700 dark:text-slate-300 text-[11px] leading-relaxed">
-                      ⚠️ <strong>Cash on Delivery (භාණ්ඩ ලැබුණු පසු මුදල් ගෙවීම) පහසුකම ලබාගත හැක්කේ මාතලේ සහ ඒ අවට ප්‍රදේශවල පාරිභෝගිකයින් සඳහා පමණි.</strong> වෙනත් ප්‍රදේශ වල සිට ඇනවුම් කරන්නේ නම් කරුණාකර <strong>Bank Transfer</strong> හෝ <strong>HelaPay</strong> තෝරන්න.
+                      ⚠️ <strong>Cash on Delivery is available exclusively for customers in Matale and surrounding regions.</strong> If you are ordering from outside the Matale district, please select <strong>Bank Transfer</strong> or <strong>HelaPay</strong> for courier delivery.
                     </p>
                     <div className="p-2 rounded-xl bg-white/80 dark:bg-white/5 border border-amber-200 dark:border-amber-800/40 text-[11px] text-slate-600 dark:text-slate-400">
                       📍 Delivery Address: <span className="font-bold text-slate-800 dark:text-white">{shippingAddress}</span>
@@ -592,10 +592,10 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                     <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-800 dark:text-emerald-300 space-y-1">
                       <div className="font-black flex items-center gap-1.5">
                         <i className="fa-brands fa-whatsapp text-emerald-500 text-sm" />
-                        <span>Receipt / Slip එක WhatsApp කරන්න:</span>
+                        <span>Send Deposit Slip / Receipt via WhatsApp:</span>
                       </div>
                       <p className="text-[10px] text-slate-600 dark:text-slate-300">
-                        මුදල් තැන්පත් කළ පසු හෝ Transfer කළ පසු එම Slip / Screenshot එක අපගේ official WhatsApp <strong>+{settings.whatsappNumber}</strong> වෙත එවීමට කාරුණික වන්න.
+                        After completing your bank transfer or deposit, please WhatsApp the payment receipt or transaction screenshot to <strong>+{settings.whatsappNumber}</strong> with your Order ID.
                       </p>
                     </div>
 
@@ -627,10 +627,10 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                      {settings.kokoInstructions || 'පළමු වාරිකය දැන් ගෙවා, ඉතිරි වාරික 2 ඉදිරි මාස 2 තුළ 0% පොලියට ගෙවිය හැක.'}
+                      {settings.kokoInstructions || 'Pay the 1st installment today, and the remaining 2 installments over the next 60 days with 0% interest.'}
                     </p>
                     <div className="p-2.5 rounded-xl bg-white/80 dark:bg-white/5 border border-violet-200 dark:border-violet-800/30 text-[10px] text-slate-600 dark:text-slate-400">
-                      📲 Order එක confirm කළ සැනින් ඔබගේ WhatsApp ({customerPhone}) වෙත Koko Payment Link එක එවනු ලැබේ.
+                      📲 Your personalized Koko installment payment link will be sent to your WhatsApp ({customerPhone}) immediately upon confirmation.
                     </div>
                   </div>
                 )}
