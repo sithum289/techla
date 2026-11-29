@@ -38,7 +38,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
   const [paymentMethod, setPaymentMethod] = useState('cod'); // 'cod' | 'bank' | 'koko' | 'helapay'
   const [paymentReceipt, setPaymentReceipt] = useState('');
 
-  // Store Settings (Dynamic Bank details, QR, WhatsApp)
+  // Store Settings (Dynamic Bank details, QR, WhatsApp, COD Area, Hotline)
   const [settings, setSettings] = useState({
     bankName: 'Commercial Bank of Ceylon',
     accountName: 'TECHLA (PVT) LTD',
@@ -46,10 +46,11 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     branchName: 'Kollupitiya Branch',
     bankQrCodeUrl: '',
     whatsappNumber: '94771234567',
-    kokoEnabled: true,
-    kokoInstructions: 'Pay in 3 interest-free installments with Koko. Send transaction confirmation to WhatsApp.',
-    helaPayEnabled: true,
-    helaPayInstructions: 'Scan HelaPay / LankaQR with any Sri Lankan banking app (Commercial, Sampath, BOC, FriMi) to pay instantly.',
+    hotlinePhone: '+94 77 123 4567',
+    paymentHotline: '+94 77 123 4567',
+    codAvailableArea: 'Matale & Surrounding Area Only (මාතලේ සහ ඒ අවට ප්‍රදේශ සඳහා පමණි)',
+    kokoInstructions: 'Koko 3-month installment payment. Transfer or contact hotline/WhatsApp for payment approval.',
+    helaPayInstructions: 'Scan LankaQR / HelaPay with any Sri Lankan bank app (Commercial, Sampath, BOC, FriMi) and send receipt to WhatsApp.',
   });
 
   const [loading, setLoading] = useState(false);
@@ -154,15 +155,17 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     setIsCartOpen(false);
   };
 
-  // Helper dynamic QR Code URL (Generates standard LankaQR / Payment QR if custom upload is empty)
+  // LankaQR / Standard payment QR generator
   const displayQrCode = settings.bankQrCodeUrl || 
-    `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(
-      `TECHLA PVT LTD | Bank: ${settings.bankName} | Acc: ${settings.accountNumber} | Total: LKR ${checkoutTotal}`
+    `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(
+      `TECHLA (PVT) LTD | Bank: ${settings.bankName} | Acc: ${settings.accountNumber} | Branch: ${settings.branchName} | Order Total: LKR ${checkoutTotal}`
     )}`;
 
+  const activeHotline = settings.paymentHotline || settings.hotlinePhone || '+94 77 123 4567';
+
   return (
-    <div className="fixed inset-0 z-[500] flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-      <div className="fixed inset-0 bg-black/80 backdrop-blur-sm" onClick={onClose} />
+    <div className="fixed inset-0 z-[500] flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="fixed inset-0 bg-black/85 backdrop-blur-sm" onClick={onClose} />
 
       {/* Viewport-pinned Close Button (Never clipped on mobile or desktop) */}
       <button
@@ -174,18 +177,18 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
         <span>CLOSE (✕)</span>
       </button>
 
-      <div className="relative w-full max-w-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 rounded-2xl sm:rounded-3xl p-5 sm:p-7 shadow-2xl z-10 animate-in fade-in zoom-in-95 max-h-[92vh] overflow-y-auto my-auto">
+      <div className="relative w-full max-w-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-2xl z-10 animate-in fade-in zoom-in-95 max-h-[94vh] overflow-y-auto my-auto">
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 sm:right-5 sm:top-5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-rose-500 hover:text-white text-slate-500 dark:text-slate-300 text-xs font-bold flex items-center gap-1 transition-all"
+          className="absolute right-3.5 top-3.5 sm:right-5 sm:top-5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-rose-500 hover:text-white text-slate-500 dark:text-slate-300 text-xs font-bold flex items-center gap-1 transition-all"
         >
           <i className="fa-solid fa-xmark text-sm" />
-          <span className="hidden sm:inline">Close</span>
+          <span className="hidden sm:inline">Dismiss</span>
         </button>
 
         {orderSuccess ? (
-          <div className="text-center py-6 space-y-4">
-            <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/20 text-emerald-500 flex items-center justify-center text-3xl">
+          <div className="text-center py-5 space-y-4">
+            <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/20 text-emerald-500 flex items-center justify-center text-3xl animate-bounce">
               <i className="fa-solid fa-check" />
             </div>
             <h3 className="text-2xl font-black text-slate-900 dark:text-white font-heading">
@@ -198,38 +201,49 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
               #{orderSuccess.id.slice(0, 8).toUpperCase()}
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-slate-700 dark:text-slate-300 text-left space-y-1">
-              <div className="font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-                <i className="fa-solid fa-credit-card" />
-                <span>Payment Method: {orderSuccess.paymentMethod?.toUpperCase()}</span>
+            {/* Crucial Instructions Banner */}
+            <div className="p-4 rounded-2xl bg-amber-500/10 border-2 border-amber-500/30 text-xs text-slate-800 dark:text-slate-200 text-left space-y-2">
+              <div className="font-black text-amber-700 dark:text-amber-400 flex items-center gap-1.5 text-xs sm:text-sm">
+                <i className="fa-solid fa-bell text-amber-500" />
+                <span>Next Step: Payment Confirmation</span>
               </div>
+              
               {orderSuccess.paymentMethod !== 'cod' ? (
-                <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                  Please send your payment slip / transaction screenshot with Order #{orderSuccess.id.slice(0, 8).toUpperCase()} to our official WhatsApp{' '}
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400">+{settings.whatsappNumber}</span> for priority dispatch.
-                </p>
+                <div className="space-y-1.5">
+                  <p className="text-xs text-slate-700 dark:text-slate-300 font-semibold leading-relaxed">
+                    📸 <strong>කරුණාකර ඔබගේ Bank Deposit Slip / Transaction Screenshot එක WhatsApp කරන්න.</strong>
+                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    Order Ref: <strong>#{orderSuccess.id.slice(0, 8).toUpperCase()}</strong> සමග WhatsApp අංක <strong>+{settings.whatsappNumber}</strong> වෙත එවන්න. එවිට ඔබගේ Order එක ප්‍රමුඛතාවය මත Dispatch කෙරේ.
+                  </p>
+                </div>
               ) : (
-                <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                  Pay cash upon courier delivery. Our agent will call or WhatsApp you at <span className="font-bold">{orderSuccess.customerPhone}</span> to confirm shipment.
-                </p>
+                <div className="space-y-1">
+                  <p className="text-xs text-emerald-800 dark:text-emerald-400 font-bold">
+                    🚚 Cash on Delivery (Matale Area Special Delivery)
+                  </p>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                    භාණ්ඩය ලැබුණු පසු මුදල් ලබාදෙන්න. අපගේ නියෝජිතයෙකු <span className="font-bold">{orderSuccess.customerPhone}</span> අංකයට කතා කර Delivery වේලාව තහවුරු කරනු ඇත.
+                  </p>
+                </div>
               )}
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2 pt-2">
               <a
                 href={`https://wa.me/${settings.whatsappNumber}?text=${encodeURIComponent(
-                  `Hi TECHLA, I placed Order #${orderSuccess.id.slice(0, 8).toUpperCase()} for LKR ${Number(checkoutTotal).toLocaleString()} (${orderSuccess.paymentMethod?.toUpperCase()}). Kindly confirm dispatch.`
+                  `Hi TECHLA, I placed Order #${orderSuccess.id.slice(0, 8).toUpperCase()} for LKR ${Number(checkoutTotal).toLocaleString()} via ${orderSuccess.paymentMethod?.toUpperCase()}. Here is my payment receipt / inquiry.`
                 )}`}
                 target="_blank"
                 rel="noreferrer"
-                className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all"
+                className="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/25 transition-all"
               >
-                <i className="fa-brands fa-whatsapp text-sm" />
-                <span>WhatsApp Slip / Receipt</span>
+                <i className="fa-brands fa-whatsapp text-base" />
+                <span>WhatsApp Receipt / Slip</span>
               </a>
               <button
                 onClick={handleDone}
-                className="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 text-slate-800 dark:text-white font-bold text-xs transition-all"
+                className="flex-1 py-3 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 text-slate-800 dark:text-white font-bold text-xs sm:text-sm transition-all"
               >
                 Continue Shopping
               </button>
@@ -250,7 +264,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                   {step > 1 ? <i className="fa-solid fa-check text-[10px]" /> : '1'}
                 </span>
                 <span className={`text-xs font-extrabold ${step === 1 ? 'text-techla-600 dark:text-cyan-400' : 'text-slate-400'}`}>
-                  Delivery
+                  Delivery Details
                 </span>
                 <i className="fa-solid fa-chevron-right text-[10px] text-slate-300" />
                 <span
@@ -263,7 +277,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                   2
                 </span>
                 <span className={`text-xs font-extrabold ${step === 2 ? 'text-techla-600 dark:text-cyan-400' : 'text-slate-400'}`}>
-                  Payment & Bank
+                  Payment & QR
                 </span>
               </div>
 
@@ -275,8 +289,8 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
             {/* Order Items Summary Strip */}
             <div className="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 mb-4 text-xs flex items-center justify-between">
               <div className="truncate pr-2">
-                <span className="font-semibold text-slate-500 dark:text-slate-400 text-[11px] block">Items ({checkoutItems.length}):</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200 truncate block">
+                <span className="font-semibold text-slate-500 dark:text-slate-400 text-[10px] block">Items ({checkoutItems.length}):</span>
+                <span className="font-bold text-slate-800 dark:text-slate-200 truncate block text-xs">
                   {checkoutItems.map((i) => `${i.quantity || 1}x ${i.title}`).join(', ')}
                 </span>
               </div>
@@ -362,7 +376,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                     type="text"
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Call before delivery, leave with security, etc."
+                    placeholder="Call before delivery, pickup instructions..."
                     className="w-full px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-techla-500 transition-all"
                   />
                 </div>
@@ -381,36 +395,40 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
             {step === 2 && (
               <div className="space-y-4">
                 <div>
-                  <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white mb-2 flex items-center gap-2">
-                    <i className="fa-solid fa-wallet text-techla-500" />
-                    <span>Select Payment Option:</span>
-                  </h4>
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                      <i className="fa-solid fa-wallet text-techla-500" />
+                      <span>Select Payment Option:</span>
+                    </h4>
+                    <span className="text-[10px] text-slate-400">Step 2 of 2</span>
+                  </div>
 
                   {/* Payment Options Grid */}
                   <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
-                    {/* Option 1: Cash On Delivery */}
+                    {/* Option 1: Cash On Delivery (WITH MATALE AREA RESTRICTION BADGE) */}
                     <button
                       type="button"
                       onClick={() => setPaymentMethod('cod')}
-                      className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
+                      className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all relative overflow-hidden ${
                         paymentMethod === 'cod'
-                          ? 'border-techla-600 dark:border-cyan-400 bg-techla-50/50 dark:bg-cyan-950/20 ring-2 ring-techla-500/20'
+                          ? 'border-emerald-600 dark:border-emerald-400 bg-emerald-50/40 dark:bg-emerald-950/20 ring-2 ring-emerald-500/20'
                           : 'border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 hover:border-slate-300'
                       }`}
                     >
                       <div className="flex items-center justify-between mb-1.5">
                         <i className="fa-solid fa-truck-fast text-emerald-500 text-base" />
                         <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
-                          paymentMethod === 'cod' ? 'border-techla-600 bg-techla-600' : 'border-slate-300'
+                          paymentMethod === 'cod' ? 'border-emerald-600 bg-emerald-600' : 'border-slate-300'
                         }`}>
                           {paymentMethod === 'cod' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                         </span>
                       </div>
-                      <span className="font-bold text-xs text-slate-900 dark:text-white block">
+                      <span className="font-extrabold text-xs text-slate-900 dark:text-white block">
                         Cash on Delivery
                       </span>
-                      <span className="text-[10px] text-slate-400 block">
-                        Pay upon courier arrival
+                      {/* Prominent Matale Area Badge */}
+                      <span className="mt-1 inline-block px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 shadow-sm">
+                        📍 Matale Area Only
                       </span>
                     </button>
 
@@ -436,7 +454,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                         Bank Transfer / QR
                       </span>
                       <span className="text-[10px] text-slate-400 block">
-                        Direct Deposit / LankaQR
+                        Direct Deposit / Slip
                       </span>
                     </button>
 
@@ -446,7 +464,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                       onClick={() => setPaymentMethod('koko')}
                       className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
                         paymentMethod === 'koko'
-                          ? 'border-techla-600 dark:border-cyan-400 bg-techla-50/50 dark:bg-cyan-950/20 ring-2 ring-techla-500/20'
+                          ? 'border-violet-600 dark:border-violet-400 bg-violet-50/50 dark:bg-violet-950/20 ring-2 ring-violet-500/20'
                           : 'border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 hover:border-slate-300'
                       }`}
                     >
@@ -455,7 +473,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                           KOKO
                         </span>
                         <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
-                          paymentMethod === 'koko' ? 'border-techla-600 bg-techla-600' : 'border-slate-300'
+                          paymentMethod === 'koko' ? 'border-violet-600 bg-violet-600' : 'border-slate-300'
                         }`}>
                           {paymentMethod === 'koko' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                         </span>
@@ -464,7 +482,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                         Koko Pay (3x)
                       </span>
                       <span className="text-[10px] text-slate-400 block">
-                        3 Interest-Free Installments
+                        3 Monthly Installments
                       </span>
                     </button>
 
@@ -474,7 +492,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                       onClick={() => setPaymentMethod('helapay')}
                       className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
                         paymentMethod === 'helapay'
-                          ? 'border-techla-600 dark:border-cyan-400 bg-techla-50/50 dark:bg-cyan-950/20 ring-2 ring-techla-500/20'
+                          ? 'border-amber-500 dark:border-amber-400 bg-amber-50/50 dark:bg-amber-950/20 ring-2 ring-amber-500/20'
                           : 'border-slate-200 dark:border-white/10 bg-white dark:bg-white/5 hover:border-slate-300'
                       }`}
                     >
@@ -483,7 +501,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                           HELA PAY
                         </span>
                         <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
-                          paymentMethod === 'helapay' ? 'border-techla-600 bg-techla-600' : 'border-slate-300'
+                          paymentMethod === 'helapay' ? 'border-amber-500 bg-amber-500' : 'border-slate-300'
                         }`}>
                           {paymentMethod === 'helapay' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                         </span>
@@ -499,29 +517,35 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                 </div>
 
                 {/* ===================== PAYMENT DETAILS CARD ===================== */}
+                
+                {/* 1. COD SPECIAL NOTICE */}
                 {paymentMethod === 'cod' && (
-                  <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/40 text-xs space-y-2">
-                    <div className="flex items-center gap-2 font-bold text-emerald-800 dark:text-emerald-300">
-                      <i className="fa-solid fa-box-open" />
-                      <span>Cash on Delivery Verification</span>
+                  <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border-2 border-amber-400/50 text-xs space-y-2.5">
+                    <div className="flex items-center gap-2 font-black text-amber-900 dark:text-amber-300 text-xs sm:text-sm">
+                      <i className="fa-solid fa-triangle-exclamation text-amber-500 text-base" />
+                      <span>{settings.codAvailableArea || 'Matale Area Delivery Notice'}</span>
                     </div>
-                    <p className="text-slate-600 dark:text-slate-300 text-[11px] leading-relaxed">
-                      Your order will be packed and dispatched to <span className="font-bold">{shippingAddress}</span>. You can inspect the package condition and pay the exact amount to the courier.
+                    <p className="text-slate-700 dark:text-slate-300 text-[11px] leading-relaxed">
+                      ⚠️ <strong>Cash on Delivery (භාණ්ඩ ලැබුණු පසු මුදල් ගෙවීම) පහසුකම ලබාගත හැක්කේ මාතලේ සහ ඒ අවට ප්‍රදේශවල පාරිභෝගිකයින් සඳහා පමණි.</strong> වෙනත් ප්‍රදේශ වල සිට ඇනවුම් කරන්නේ නම් කරුණාකර <strong>Bank Transfer</strong> හෝ <strong>HelaPay</strong> තෝරන්න.
                     </p>
+                    <div className="p-2 rounded-xl bg-white/80 dark:bg-white/5 border border-amber-200 dark:border-amber-800/40 text-[11px] text-slate-600 dark:text-slate-400">
+                      📍 Delivery Address: <span className="font-bold text-slate-800 dark:text-white">{shippingAddress}</span>
+                    </div>
                   </div>
                 )}
 
+                {/* 2. BANK TRANSFER & LANKAQR DETAILS */}
                 {(paymentMethod === 'bank' || paymentMethod === 'helapay') && (
                   <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs space-y-3">
                     <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-white/10">
                       <div className="flex items-center gap-2 font-black text-slate-900 dark:text-white">
                         <i className="fa-solid fa-qrcode text-techla-500 text-sm" />
-                        <span>{paymentMethod === 'helapay' ? 'HelaPay / LankaQR Payment' : 'Official Bank Account & QR'}</span>
+                        <span>{paymentMethod === 'helapay' ? 'HelaPay / LankaQR Payment' : 'Official Bank Account & QR Code'}</span>
                       </div>
                       <button
                         type="button"
                         onClick={handleCopyAccount}
-                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-[10px] font-bold text-techla-600 dark:text-cyan-400 hover:bg-slate-50 transition-all flex items-center gap-1"
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-[10px] font-bold text-techla-600 dark:text-cyan-400 hover:bg-slate-50 transition-all flex items-center gap-1 active:scale-95"
                       >
                         <i className="fa-solid fa-copy" />
                         <span>{copiedBank ? 'Copied!' : 'Copy Bank Details'}</span>
@@ -533,7 +557,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                       <div className="sm:col-span-7 space-y-1.5 text-[11px]">
                         <div>
                           <span className="text-slate-400 text-[10px] block">BANK NAME:</span>
-                          <span className="font-extrabold text-slate-900 dark:text-white">{settings.bankName}</span>
+                          <span className="font-extrabold text-slate-900 dark:text-white text-xs">{settings.bankName}</span>
                         </div>
                         <div>
                           <span className="text-slate-400 text-[10px] block">ACCOUNT NAME:</span>
@@ -551,56 +575,92 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                         </div>
                       </div>
 
-                      {/* LankaQR / Payment QR Code */}
+                      {/* Auto-Generated Dynamic LankaQR Code for Techla */}
                       <div className="sm:col-span-5 flex flex-col items-center justify-center p-2.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10">
                         <img
                           src={displayQrCode}
-                          alt="Techla Payment QR Code"
+                          alt="Techla Dynamic Payment QR Code"
                           className="w-24 h-24 object-contain rounded-lg"
                         />
                         <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-300 mt-1">
-                          Scan to Pay
+                          Scan with Bank App
                         </span>
                       </div>
                     </div>
 
+                    {/* MANDATORY WHATSAPP RECEIPT NOTICE */}
+                    <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-800 dark:text-emerald-300 space-y-1">
+                      <div className="font-black flex items-center gap-1.5">
+                        <i className="fa-brands fa-whatsapp text-emerald-500 text-sm" />
+                        <span>Receipt / Slip එක WhatsApp කරන්න:</span>
+                      </div>
+                      <p className="text-[10px] text-slate-600 dark:text-slate-300">
+                        මුදල් තැන්පත් කළ පසු හෝ Transfer කළ පසු එම Slip / Screenshot එක අපගේ official WhatsApp <strong>+{settings.whatsappNumber}</strong> වෙත එවීමට කාරුණික වන්න.
+                      </p>
+                    </div>
+
                     <div>
                       <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                        Bank Transaction Ref / Slip Note (Optional)
+                        Bank Transaction Ref / Depositor Name (Optional)
                       </label>
                       <input
                         type="text"
                         value={paymentReceipt}
                         onChange={(e) => setPaymentReceipt(e.target.value)}
-                        placeholder="e.g. Ref # 992837 or Depositor Name"
+                        placeholder="e.g. Ref # 992837 or Your Name"
                         className="w-full px-3 py-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-xs"
                       />
                     </div>
                   </div>
                 )}
 
+                {/* 3. KOKO BUY NOW PAY LATER */}
                 {paymentMethod === 'koko' && (
                   <div className="p-4 rounded-2xl bg-violet-50 dark:bg-violet-950/20 border border-violet-200 dark:border-violet-800/40 text-xs space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="font-black text-violet-900 dark:text-violet-300 text-xs flex items-center gap-1.5">
                         <i className="fa-solid fa-credit-card" />
-                        <span>Koko Buy Now Pay Later (3x Installments)</span>
+                        <span>Koko Buy Now Pay Later (3 Installments)</span>
                       </span>
                       <span className="font-tech font-black text-xs text-violet-700 dark:text-violet-300">
                         3 x LKR {Math.round(checkoutTotal / 3).toLocaleString()}
                       </span>
                     </div>
                     <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-                      {settings.kokoInstructions || 'Pay the first installment now, and the remaining 2 installments over the next 60 days with 0% interest.'}
+                      {settings.kokoInstructions || 'පළමු වාරිකය දැන් ගෙවා, ඉතිරි වාරික 2 ඉදිරි මාස 2 තුළ 0% පොලියට ගෙවිය හැක.'}
                     </p>
-                    <div className="p-2.5 rounded-xl bg-white/70 dark:bg-white/5 border border-violet-200 dark:border-violet-800/30 text-[10px] text-slate-600 dark:text-slate-400">
-                      💡 After submitting order, we will send you the instant Koko payment link directly on your WhatsApp ({customerPhone}).
+                    <div className="p-2.5 rounded-xl bg-white/80 dark:bg-white/5 border border-violet-200 dark:border-violet-800/30 text-[10px] text-slate-600 dark:text-slate-400">
+                      📲 Order එක confirm කළ සැනින් ඔබගේ WhatsApp ({customerPhone}) වෙත Koko Payment Link එක එවනු ලැබේ.
                     </div>
                   </div>
                 )}
 
+                {/* ===================== DIRECT PAYMENT HOTLINE ASSISTANCE ===================== */}
+                <div className="p-3 rounded-2xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/40 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center shrink-0">
+                      <i className="fa-solid fa-headset text-sm" />
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-bold uppercase tracking-wider">
+                        Payment Assistance & Doubts?
+                      </span>
+                      <span className="font-black text-slate-900 dark:text-white text-xs">
+                        Call Hotline: {activeHotline}
+                      </span>
+                    </div>
+                  </div>
+                  <a
+                    href={`tel:${activeHotline.replace(/\s+/g, '')}`}
+                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
+                  >
+                    <i className="fa-solid fa-phone" />
+                    <span>Call Now</span>
+                  </a>
+                </div>
+
                 {/* Actions: Back & Confirm Order */}
-                <div className="flex items-center gap-3 pt-2">
+                <div className="flex items-center gap-3 pt-1">
                   <button
                     type="button"
                     onClick={handleBackToDetails}
@@ -621,7 +681,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                       {loading
                         ? 'Placing Order...'
                         : paymentMethod === 'cod'
-                        ? 'Place Order (Cash on Delivery)'
+                        ? 'Confirm Order (COD - Matale Area)'
                         : `Confirm Order (${paymentMethod.toUpperCase()})`}
                     </span>
                   </button>

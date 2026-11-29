@@ -24,10 +24,12 @@ router.get('/', async (req, res) => {
           accountNumber: '100012345678',
           branchName: 'Kollupitiya Branch',
           bankQrCodeUrl: '',
-          kokoEnabled: true,
-          kokoInstructions: 'Pay in 3 interest-free installments with Koko. Send transaction confirmation to WhatsApp.',
-          helaPayEnabled: true,
-          helaPayInstructions: 'Scan HelaPay / LankaQR with any Sri Lankan banking app (Commercial, Sampath, BOC, FriMi) to pay instantly.',
+          codAvailableArea: 'Matale & Surrounding Area Only (මාතලේ සහ ඒ අවට ප්‍රදේශ සඳහා පමණි)',
+          paymentHotline: '+94 77 123 4567',
+          kokoMerchantLink: '',
+          kokoInstructions: 'Koko 3-month installment payment. Transfer or contact hotline/WhatsApp for payment approval.',
+          helaPayMerchantLink: '',
+          helaPayInstructions: 'Scan LankaQR / HelaPay with any Sri Lankan bank app (Commercial, Sampath, BOC, FriMi) and send receipt to WhatsApp.',
         },
       });
     }
@@ -39,7 +41,7 @@ router.get('/', async (req, res) => {
   }
 });
 
-// Admin: Update site settings (Hotline, WhatsApp, Bank details, QR, etc.)
+// Admin: Update site settings (Hotline, WhatsApp, Bank details, QR, COD Area, etc.)
 router.put('/', requireAdmin, async (req, res) => {
   try {
     const {
@@ -53,9 +55,11 @@ router.put('/', requireAdmin, async (req, res) => {
       accountNumber,
       branchName,
       bankQrCodeUrl,
-      kokoEnabled,
+      codAvailableArea,
+      paymentHotline,
+      kokoMerchantLink,
       kokoInstructions,
-      helaPayEnabled,
+      helaPayMerchantLink,
       helaPayInstructions,
     } = req.body;
 
@@ -72,9 +76,11 @@ router.put('/', requireAdmin, async (req, res) => {
         ...(accountNumber !== undefined && { accountNumber }),
         ...(branchName !== undefined && { branchName }),
         ...(bankQrCodeUrl !== undefined && { bankQrCodeUrl }),
-        ...(kokoEnabled !== undefined && { kokoEnabled: Boolean(kokoEnabled) }),
+        ...(codAvailableArea !== undefined && { codAvailableArea }),
+        ...(paymentHotline !== undefined && { paymentHotline }),
+        ...(kokoMerchantLink !== undefined && { kokoMerchantLink }),
         ...(kokoInstructions !== undefined && { kokoInstructions }),
-        ...(helaPayEnabled !== undefined && { helaPayEnabled: Boolean(helaPayEnabled) }),
+        ...(helaPayMerchantLink !== undefined && { helaPayMerchantLink }),
         ...(helaPayInstructions !== undefined && { helaPayInstructions }),
       },
       create: {
@@ -89,10 +95,12 @@ router.put('/', requireAdmin, async (req, res) => {
         accountNumber: accountNumber || '100012345678',
         branchName: branchName || 'Kollupitiya Branch',
         bankQrCodeUrl: bankQrCodeUrl || '',
-        kokoEnabled: kokoEnabled !== undefined ? Boolean(kokoEnabled) : true,
-        kokoInstructions: kokoInstructions || 'Pay in 3 interest-free installments with Koko.',
-        helaPayEnabled: helaPayEnabled !== undefined ? Boolean(helaPayEnabled) : true,
-        helaPayInstructions: helaPayInstructions || 'Scan HelaPay / LankaQR to pay instantly.',
+        codAvailableArea: codAvailableArea || 'Matale & Surrounding Area Only',
+        paymentHotline: paymentHotline || '+94 77 123 4567',
+        kokoMerchantLink: kokoMerchantLink || '',
+        kokoInstructions: kokoInstructions || 'Pay in 3 installments with Koko.',
+        helaPayMerchantLink: helaPayMerchantLink || '',
+        helaPayInstructions: helaPayInstructions || 'Scan LankaQR to pay.',
       },
     });
 

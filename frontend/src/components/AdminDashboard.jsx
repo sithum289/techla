@@ -1116,6 +1116,39 @@ export default function AdminDashboard() {
                   />
                 </div>
 
+                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+                  <span className="font-extrabold uppercase tracking-wider text-[11px] text-amber-700 dark:text-amber-400 block flex items-center gap-1.5">
+                    <i className="fa-solid fa-truck-fast text-amber-500" />
+                    <span>Cash on Delivery Area Restriction & Support Hotline</span>
+                  </span>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 mb-1">
+                      Cash on Delivery Notice (Displayed on Checkout)
+                    </label>
+                    <input
+                      type="text"
+                      value={siteSettings.codAvailableArea || ''}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, codAvailableArea: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-xs font-semibold"
+                      placeholder="Matale & Surrounding Area Only (මාතලේ සහ ඒ අවට ප්‍රදේශ සඳහා පමණි)"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 mb-1">
+                      Payment Support Hotline (Customer Call Now button)
+                    </label>
+                    <input
+                      type="text"
+                      value={siteSettings.paymentHotline || ''}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, paymentHotline: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-xs font-semibold"
+                      placeholder="+94 77 123 4567"
+                    />
+                  </div>
+                </div>
+
                 <div className="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-2">
                   <span className="font-extrabold uppercase tracking-wider text-[11px] text-slate-800 dark:text-slate-200 block">
                     Koko & HelaPay Payment Settings

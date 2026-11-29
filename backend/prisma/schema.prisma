@@ -103,11 +103,17 @@ model SiteSetting {
   branchName      String   @default("Kollupitiya Branch")
   bankQrCodeUrl   String?  @default("")
   
+  // COD Delivery Restrictions & Payment Hotline
+  codAvailableArea String   @default("Matale & Surrounding Area Only (මාතලේ සහ ඒ අවට ප්‍රදේශ සඳහා පමණි)")
+  paymentHotline   String   @default("+94 77 123 4567")
+  
   // Koko / HelaPay / LankaQR Configuration
-  kokoEnabled     Boolean  @default(true)
-  kokoInstructions String? @default("Pay in 3 interest-free installments with Koko. Send transaction confirmation to WhatsApp.")
-  helaPayEnabled  Boolean  @default(true)
-  helaPayInstructions String? @default("Scan HelaPay / LankaQR with any Sri Lankan banking app (Commercial, Sampath, BOC, FriMi) to pay instantly.")
+  kokoEnabled      Boolean  @default(true)
+  kokoMerchantLink String?  @default("")
+  kokoInstructions String?  @default("Koko 3-month installment link will be provided. Contact sales or send screenshot via WhatsApp.")
+  helaPayEnabled   Boolean  @default(true)
+  helaPayMerchantLink String? @default("")
+  helaPayInstructions String? @default("Scan LankaQR / HelaPay with your banking app and WhatsApp the transfer slip.")
   
   updatedAt       DateTime @updatedAt
 }
