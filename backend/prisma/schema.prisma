@@ -68,6 +68,9 @@ model Order {
   shippingAddress String
   totalAmount     Float
   status          OrderStatus @default(PENDING)
+  paymentMethod   String      @default("cod") // cod, bank, koko, helapay
+  paymentStatus   String      @default("pending") // pending, paid, verified
+  paymentReceipt  String?     // Optional deposit slip or transaction ref
   notes           String?
   createdAt       DateTime    @default(now())
   updatedAt       DateTime    @updatedAt
@@ -92,5 +95,19 @@ model SiteSetting {
   storeEmail      String   @default("sales@techla.lk")
   noticeBanner    String   @default("Island-wide Cash on Delivery | Direct Authorized Agent Barcode Warranty | Showroom Pickup Available")
   showroomAddress String   @default("Colombo, Sri Lanka")
+  
+  // Bank Account & Electronic Payment Configuration
+  bankName        String   @default("Commercial Bank of Ceylon")
+  accountName     String   @default("TECHLA (PVT) LTD")
+  accountNumber   String   @default("100012345678")
+  branchName      String   @default("Kollupitiya Branch")
+  bankQrCodeUrl   String?  @default("")
+  
+  // Koko / HelaPay / LankaQR Configuration
+  kokoEnabled     Boolean  @default(true)
+  kokoInstructions String? @default("Pay in 3 interest-free installments with Koko. Send transaction confirmation to WhatsApp.")
+  helaPayEnabled  Boolean  @default(true)
+  helaPayInstructions String? @default("Scan HelaPay / LankaQR with any Sri Lankan banking app (Commercial, Sampath, BOC, FriMi) to pay instantly.")
+  
   updatedAt       DateTime @updatedAt
 }

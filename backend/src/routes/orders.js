@@ -6,7 +6,17 @@ const { optionalAuth, requireAdmin } = require('../middleware/auth');
 // 1. Place order (Guest or Registered User)
 router.post('/', optionalAuth, async (req, res) => {
   try {
-    const { customerName, customerPhone, customerEmail, shippingAddress, items, totalAmount, notes } = req.body;
+    const {
+      customerName,
+      customerPhone,
+      customerEmail,
+      shippingAddress,
+      items,
+      totalAmount,
+      notes,
+      paymentMethod,
+      paymentReceipt,
+    } = req.body;
 
     if (!customerName || !customerPhone || !shippingAddress || !items || items.length === 0) {
       return res.status(400).json({ error: 'Customer name, phone, address, and items are required' });
@@ -23,6 +33,9 @@ router.post('/', optionalAuth, async (req, res) => {
         shippingAddress,
         totalAmount: Number(totalAmount) || 0,
         notes: notes || '',
+        paymentMethod: paymentMethod || 'cod',
+        paymentStatus: paymentMethod === 'cod' ? 'pending' : 'pending_verification',
+        paymentReceipt: paymentReceipt || null,
         items: {
           create: items.map((item) => ({
             productId: item.productId || null,

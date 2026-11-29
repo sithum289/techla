@@ -43,6 +43,15 @@ export default function AdminDashboard() {
     storeEmail: 'sales@techla.lk',
     noticeBanner: 'Island-wide Cash on Delivery | Direct Authorized Agent Barcode Warranty | Showroom Pickup Available',
     showroomAddress: 'Colombo, Sri Lanka',
+    bankName: 'Commercial Bank of Ceylon',
+    accountName: 'TECHLA (PVT) LTD',
+    accountNumber: '100012345678',
+    branchName: 'Kollupitiya Branch',
+    bankQrCodeUrl: '',
+    kokoEnabled: true,
+    kokoInstructions: 'Pay in 3 interest-free installments with Koko. Send transaction confirmation to WhatsApp.',
+    helaPayEnabled: true,
+    helaPayInstructions: 'Scan HelaPay / LankaQR with any Sri Lankan banking app (Commercial, Sampath, BOC, FriMi) to pay instantly.',
   });
   const [settingsMsg, setSettingsMsg] = useState('');
   const [settingsLoading, setSettingsLoading] = useState(false);
@@ -873,7 +882,7 @@ export default function AdminDashboard() {
                     </select>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
                     <div>
                       <span className="text-slate-400 block text-[10px]">Customer:</span>
                       <p className="font-bold">{order.customerName}</p>
@@ -884,6 +893,23 @@ export default function AdminDashboard() {
                     <div>
                       <span className="text-slate-400 block text-[10px]">Address:</span>
                       <p className="text-slate-700 dark:text-slate-300">{order.shippingAddress}</p>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[10px]">Payment Method:</span>
+                      <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
+                        order.paymentMethod === 'cod'
+                          ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
+                          : order.paymentMethod === 'koko'
+                          ? 'bg-violet-500/10 text-violet-600 border border-violet-500/20'
+                          : 'bg-techla-500/10 text-techla-600 dark:text-cyan-400 border border-techla-500/20'
+                      }`}>
+                        {order.paymentMethod?.toUpperCase() || 'COD'}
+                      </span>
+                      {order.paymentReceipt && (
+                        <span className="text-[10px] text-slate-500 block truncate font-mono mt-0.5">
+                          Ref: {order.paymentReceipt}
+                        </span>
+                      )}
                     </div>
                     <div>
                       <span className="text-slate-400 block text-[10px]">Amount:</span>
@@ -998,6 +1024,135 @@ export default function AdminDashboard() {
                 className="w-full py-2.5 rounded-xl bg-techla-600 hover:bg-techla-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 disabled:opacity-50"
               >
                 {settingsLoading ? 'Saving...' : 'Save Hotline & Store Settings'}
+              </button>
+            </form>
+
+            {/* 2. Official Bank Accounts, QR & Payment Gateways (Koko / HelaPay) */}
+            <form
+              onSubmit={handleSaveSettings}
+              className="p-6 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-4"
+            >
+              <div>
+                <h3 className="font-heading font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
+                  <i className="fa-solid fa-building-columns text-emerald-500" />
+                  <span>Bank Accounts, LankaQR & Payment Methods</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Update bank account details, LankaQR code image URL, Koko Pay & HelaPay shown at checkout.
+                </p>
+              </div>
+
+              {settingsMsg && (
+                <div className="p-3 rounded-xl bg-slate-100 dark:bg-white/5 text-xs font-bold text-techla-600 dark:text-cyan-400">
+                  {settingsMsg}
+                </div>
+              )}
+
+              <div className="space-y-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      Bank Name
+                    </label>
+                    <input
+                      type="text"
+                      value={siteSettings.bankName || ''}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, bankName: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white"
+                      placeholder="Commercial Bank of Ceylon"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      Branch Name
+                    </label>
+                    <input
+                      type="text"
+                      value={siteSettings.branchName || ''}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, branchName: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white"
+                      placeholder="Kollupitiya Branch"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      Account Name / Beneficiary
+                    </label>
+                    <input
+                      type="text"
+                      value={siteSettings.accountName || ''}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, accountName: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white"
+                      placeholder="TECHLA (PVT) LTD"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      Account Number
+                    </label>
+                    <input
+                      type="text"
+                      value={siteSettings.accountNumber || ''}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, accountNumber: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-bold text-techla-600 dark:text-cyan-400 tracking-wider font-tech"
+                      placeholder="100012345678"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    LankaQR / Payment QR Image URL (Optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={siteSettings.bankQrCodeUrl || ''}
+                    onChange={(e) => setSiteSettings({ ...siteSettings, bankQrCodeUrl: e.target.value })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-medium"
+                    placeholder="https://... (Leave empty to auto-generate standard QR)"
+                  />
+                </div>
+
+                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-2">
+                  <span className="font-extrabold uppercase tracking-wider text-[11px] text-slate-800 dark:text-slate-200 block">
+                    Koko & HelaPay Payment Settings
+                  </span>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 mb-1">
+                      Koko Instructions (Display at checkout)
+                    </label>
+                    <input
+                      type="text"
+                      value={siteSettings.kokoInstructions || ''}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, kokoInstructions: e.target.value })}
+                      className="w-full px-3 py-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold text-slate-400 mb-1">
+                      HelaPay / LankaQR Instructions
+                    </label>
+                    <input
+                      type="text"
+                      value={siteSettings.helaPayInstructions || ''}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, helaPayInstructions: e.target.value })}
+                      className="w-full px-3 py-1.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={settingsLoading}
+                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all active:scale-95 disabled:opacity-50"
+              >
+                {settingsLoading ? 'Saving...' : 'Save Bank & Payment Settings'}
               </button>
             </form>
 

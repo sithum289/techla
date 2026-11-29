@@ -19,6 +19,15 @@ router.get('/', async (req, res) => {
           storeEmail: 'sales@techla.lk',
           noticeBanner: 'Island-wide Cash on Delivery | Direct Authorized Agent Barcode Warranty | Showroom Pickup Available',
           showroomAddress: 'Colombo, Sri Lanka',
+          bankName: 'Commercial Bank of Ceylon',
+          accountName: 'TECHLA (PVT) LTD',
+          accountNumber: '100012345678',
+          branchName: 'Kollupitiya Branch',
+          bankQrCodeUrl: '',
+          kokoEnabled: true,
+          kokoInstructions: 'Pay in 3 interest-free installments with Koko. Send transaction confirmation to WhatsApp.',
+          helaPayEnabled: true,
+          helaPayInstructions: 'Scan HelaPay / LankaQR with any Sri Lankan banking app (Commercial, Sampath, BOC, FriMi) to pay instantly.',
         },
       });
     }
@@ -30,19 +39,43 @@ router.get('/', async (req, res) => {
   }
 });
 
-// Admin: Update site settings (Hotline, WhatsApp, etc.)
+// Admin: Update site settings (Hotline, WhatsApp, Bank details, QR, etc.)
 router.put('/', requireAdmin, async (req, res) => {
   try {
-    const { hotlinePhone, whatsappNumber, storeEmail, noticeBanner, showroomAddress } = req.body;
+    const {
+      hotlinePhone,
+      whatsappNumber,
+      storeEmail,
+      noticeBanner,
+      showroomAddress,
+      bankName,
+      accountName,
+      accountNumber,
+      branchName,
+      bankQrCodeUrl,
+      kokoEnabled,
+      kokoInstructions,
+      helaPayEnabled,
+      helaPayInstructions,
+    } = req.body;
 
     const updated = await prisma.siteSetting.upsert({
       where: { id: 'global_settings' },
       update: {
-        hotlinePhone,
-        whatsappNumber,
-        storeEmail,
-        noticeBanner,
-        showroomAddress,
+        ...(hotlinePhone !== undefined && { hotlinePhone }),
+        ...(whatsappNumber !== undefined && { whatsappNumber }),
+        ...(storeEmail !== undefined && { storeEmail }),
+        ...(noticeBanner !== undefined && { noticeBanner }),
+        ...(showroomAddress !== undefined && { showroomAddress }),
+        ...(bankName !== undefined && { bankName }),
+        ...(accountName !== undefined && { accountName }),
+        ...(accountNumber !== undefined && { accountNumber }),
+        ...(branchName !== undefined && { branchName }),
+        ...(bankQrCodeUrl !== undefined && { bankQrCodeUrl }),
+        ...(kokoEnabled !== undefined && { kokoEnabled: Boolean(kokoEnabled) }),
+        ...(kokoInstructions !== undefined && { kokoInstructions }),
+        ...(helaPayEnabled !== undefined && { helaPayEnabled: Boolean(helaPayEnabled) }),
+        ...(helaPayInstructions !== undefined && { helaPayInstructions }),
       },
       create: {
         id: 'global_settings',
@@ -51,6 +84,15 @@ router.put('/', requireAdmin, async (req, res) => {
         storeEmail: storeEmail || 'sales@techla.lk',
         noticeBanner: noticeBanner || 'Island-wide Delivery Available',
         showroomAddress: showroomAddress || 'Colombo, Sri Lanka',
+        bankName: bankName || 'Commercial Bank of Ceylon',
+        accountName: accountName || 'TECHLA (PVT) LTD',
+        accountNumber: accountNumber || '100012345678',
+        branchName: branchName || 'Kollupitiya Branch',
+        bankQrCodeUrl: bankQrCodeUrl || '',
+        kokoEnabled: kokoEnabled !== undefined ? Boolean(kokoEnabled) : true,
+        kokoInstructions: kokoInstructions || 'Pay in 3 interest-free installments with Koko.',
+        helaPayEnabled: helaPayEnabled !== undefined ? Boolean(helaPayEnabled) : true,
+        helaPayInstructions: helaPayInstructions || 'Scan HelaPay / LankaQR to pay instantly.',
       },
     });
 
