@@ -9,19 +9,26 @@ export default function ProductDetailModal({ product, onClose }) {
   const [quantity, setQuantity] = useState(1);
   const [isDirectCheckoutOpen, setIsDirectCheckoutOpen] = useState(false);
   const [isQuotationOpen, setIsQuotationOpen] = useState(false);
+  const [isZoomOpen, setIsZoomOpen] = useState(false);
 
   // Close on Escape key and lock body scroll
   useEffect(() => {
     document.body.style.overflow = 'hidden';
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        if (isZoomOpen) {
+          setIsZoomOpen(false);
+        } else {
+          onClose();
+        }
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.body.style.overflow = 'unset';
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onClose]);
+  }, [onClose, isZoomOpen]);
 
   if (!product) return null;
 
@@ -34,9 +41,11 @@ export default function ProductDetailModal({ product, onClose }) {
     ? Math.round(((originalPrice - price) / originalPrice) * 100)
     : null);
 
-  const gallery = (product.images && product.images.length > 0)
+  const gallery = (Array.isArray(product.images) && product.images.length > 0)
     ? product.images
-    : product.gallery || [product.image || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=1200&q=80'];
+    : (Array.isArray(product.gallery) && product.gallery.length > 0)
+      ? product.gallery
+      : [product.image || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=1200&q=80'];
 
   const handleWhatsAppOrder = () => {
     const msg = `*🛒 DIRECT INQUIRY - TECHLA*%0A-------------------------------------%0A` +
@@ -122,8 +131,12 @@ export default function ProductDetailModal({ product, onClose }) {
               
               {/* Product Gallery Left */}
               <div className="md:col-span-6 space-y-3">
-                {/* Main Image Showcase */}
-                <div className="relative rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/90 dark:border-white/10 overflow-hidden flex items-center justify-center aspect-square max-h-[320px] sm:max-h-[360px] p-4 mx-auto w-full">
+                {/* Main Image Showcase with Click-to-Zoom */}
+                <div
+                  onClick={() => setIsZoomOpen(true)}
+                  className="relative rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/90 dark:border-white/10 overflow-hidden flex items-center justify-center aspect-square max-h-[320px] sm:max-h-[360px] p-4 mx-auto w-full cursor-zoom-in group"
+                  title="Click to view full screen"
+                >
                   <span className={`absolute top-2.5 left-2.5 z-10 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider text-white shadow ${
                     product.inStock === false ? 'bg-rose-500' : 'bg-emerald-500'
                   }`}>
@@ -139,8 +152,14 @@ export default function ProductDetailModal({ product, onClose }) {
                   <img
                     src={gallery[selectedImg] || product.image}
                     alt={title}
-                    className="w-full h-full object-contain hover:scale-105 transition-transform duration-300"
+                    className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
                   />
+
+                  {/* Visual Fullscreen Hint Overlay */}
+                  <div className="absolute bottom-2.5 right-2.5 px-2 py-1 rounded-lg bg-black/60 backdrop-blur-sm text-white text-[10px] font-bold flex items-center gap-1.5 opacity-80 group-hover:opacity-100 transition-opacity">
+                    <i className="fa-solid fa-expand text-[10px]" />
+                    <span>Touch / Click to Fullscreen</span>
+                  </div>
                 </div>
 
                 {/* Thumbnails if multiple images */}
@@ -152,7 +171,7 @@ export default function ProductDetailModal({ product, onClose }) {
                         onClick={() => setSelectedImg(idx)}
                         className={`w-14 h-14 rounded-xl overflow-hidden border-2 transition-all shrink-0 bg-slate-50 dark:bg-white/5 p-1 ${
                           selectedImg === idx
-                            ? 'border-techla-500 scale-105 shadow-md'
+                            ? 'border-techla-500 scale-105 shadow-md ring-2 ring-techla-500/20'
                             : 'border-slate-200 dark:border-white/10 opacity-70 hover:opacity-100'
                         }`}
                       >
@@ -327,6 +346,79 @@ export default function ProductDetailModal({ product, onClose }) {
         ]}
         totalAmount={price * quantity}
       />
+
+      {/* FULLSCREEN LIGHTBOX IMAGE VIEWER (Touch / Click Full View) */}
+      {isZoomOpen && (
+        <div className="fixed inset-0 z-[400] bg-black/95 backdrop-blur-xl flex flex-col items-center justify-between p-3 sm:p-6 animate-in fade-in duration-200">
+          {/* Top Bar with Counter and Close Button */}
+          <div className="w-full max-w-5xl flex items-center justify-between text-white py-2 shrink-0">
+            <div className="flex items-center gap-2">
+              <span className="font-heading font-black text-xs sm:text-sm text-cyan-400 truncate max-w-xs sm:max-w-md">
+                {title}
+              </span>
+              <span className="text-xs text-white/60">
+                ({selectedImg + 1} / {gallery.length})
+              </span>
+            </div>
+
+            <button
+              onClick={() => setIsZoomOpen(false)}
+              className="px-4 py-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-lg border border-white/20 cursor-pointer active:scale-95 transition-all"
+            >
+              <i className="fa-solid fa-xmark text-sm" />
+              <span>Close (✕)</span>
+            </button>
+          </div>
+
+          {/* Main Fullscreen Image Area with Prev/Next Controls */}
+          <div className="relative w-full flex-1 flex items-center justify-center overflow-hidden my-2">
+            {gallery.length > 1 && (
+              <button
+                onClick={() => setSelectedImg((prev) => (prev > 0 ? prev - 1 : gallery.length - 1))}
+                className="absolute left-2 sm:left-4 z-10 w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-white/10 hover:bg-white/25 active:scale-90 text-white flex items-center justify-center backdrop-blur-md border border-white/20 transition-all cursor-pointer"
+                aria-label="Previous photo"
+              >
+                <i className="fa-solid fa-chevron-left text-base sm:text-xl" />
+              </button>
+            )}
+
+            <img
+              src={gallery[selectedImg] || product.image}
+              alt={title}
+              className="max-w-full max-h-[75vh] object-contain rounded-2xl shadow-2xl transition-all select-none"
+            />
+
+            {gallery.length > 1 && (
+              <button
+                onClick={() => setSelectedImg((prev) => (prev < gallery.length - 1 ? prev + 1 : 0))}
+                className="absolute right-2 sm:right-4 z-10 w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-white/10 hover:bg-white/25 active:scale-90 text-white flex items-center justify-center backdrop-blur-md border border-white/20 transition-all cursor-pointer"
+                aria-label="Next photo"
+              >
+                <i className="fa-solid fa-chevron-right text-base sm:text-xl" />
+              </button>
+            )}
+          </div>
+
+          {/* Bottom Thumbnails Strip in Lightbox */}
+          {gallery.length > 1 && (
+            <div className="flex gap-2 overflow-x-auto p-2 scrollbar-none max-w-xl mx-auto shrink-0 justify-center">
+              {gallery.map((imgUrl, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => setSelectedImg(idx)}
+                  className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 transition-all shrink-0 bg-white/5 p-1 ${
+                    selectedImg === idx
+                      ? 'border-cyan-400 scale-105 shadow-lg ring-2 ring-cyan-400/40'
+                      : 'border-white/10 opacity-50 hover:opacity-100'
+                  }`}
+                >
+                  <img src={imgUrl} alt="zoom thumbnail" className="w-full h-full object-contain rounded-lg" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </>
   );
 }

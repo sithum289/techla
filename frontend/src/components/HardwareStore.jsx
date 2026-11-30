@@ -72,9 +72,35 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
   // Filtered and Sorted products
   const filteredProducts = useMemo(() => {
     let result = dbProducts.filter((item) => {
-      // Category filter
+      // Category filter (support broad category matching, subcategories, and aliases)
       if (activeCategory && activeCategory !== 'all') {
-        if (item.category.toLowerCase() !== activeCategory.toLowerCase()) {
+        const itemCat = (item.category || '').toLowerCase();
+        const activeCat = activeCategory.toLowerCase();
+        
+        let matchesCategory = itemCat === activeCat;
+
+        // Smart Alias and Subcategory Matching:
+        // E.g., 'Mobile Phones' or 'Apple iPhone Series' matches 'MOBILE & GADGETS'
+        if (!matchesCategory) {
+          if (activeCat.includes('mobile') || activeCat.includes('gadget') || activeCat.includes('phone') || activeCat.includes('smartphones')) {
+            matchesCategory = itemCat.includes('mobile') || itemCat.includes('phone') || itemCat.includes('gadget');
+          } else if (activeCat.includes('laptop') || activeCat.includes('notebook')) {
+            matchesCategory = itemCat.includes('laptop') || itemCat.includes('notebook');
+          } else if (activeCat.includes('computer') || activeCat.includes('pc') || activeCat.includes('hardware')) {
+            matchesCategory = itemCat.includes('computer') || itemCat.includes('hardware') || itemCat.includes('pc');
+          } else if (activeCat.includes('electronic') || activeCat.includes('appliance') || activeCat.includes('fridge') || activeCat.includes('wash') || activeCat.includes('kitchen')) {
+            matchesCategory = itemCat.includes('electronic') || itemCat.includes('appliance') || itemCat.includes('refrigerator') || itemCat.includes('washing') || itemCat.includes('kitchen');
+          } else if (activeCat.includes('audio') || activeCat.includes('visual') || activeCat.includes('tv') || activeCat.includes('headphone') || activeCat.includes('sound')) {
+            matchesCategory = itemCat.includes('audio') || itemCat.includes('tv') || itemCat.includes('visual') || itemCat.includes('headset') || itemCat.includes('sound');
+          } else if (activeCat.includes('network') || activeCat.includes('security') || activeCat.includes('cctv')) {
+            matchesCategory = itemCat.includes('network') || itemCat.includes('security') || itemCat.includes('cctv');
+          } else {
+            // General substring match
+            matchesCategory = itemCat.includes(activeCat) || activeCat.includes(itemCat);
+          }
+        }
+
+        if (!matchesCategory) {
           return false;
         }
       }
@@ -85,7 +111,8 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
         const matchTitle = item.title?.toLowerCase().includes(q);
         const matchBrand = item.brand?.toLowerCase().includes(q);
         const matchDesc = item.description?.toLowerCase().includes(q);
-        if (!matchTitle && !matchBrand && !matchDesc) return false;
+        const matchCat = item.category?.toLowerCase().includes(q);
+        if (!matchTitle && !matchBrand && !matchDesc && !matchCat) return false;
       }
 
       // Brand Checklist

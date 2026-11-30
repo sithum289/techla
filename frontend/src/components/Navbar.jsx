@@ -9,6 +9,7 @@ import { STORE_CATEGORIES, SENSE_CATEGORIES } from '../constants/categories';
 export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [megaMenuOpen, setMegaMenuOpen] = useState(false);
+  const [categories, setCategories] = useState(SENSE_CATEGORIES);
   const [activeSenseCategory, setActiveSenseCategory] = useState(SENSE_CATEGORIES[0]?.id || 'laptops-accessories');
   const [expandedMobileCategory, setExpandedMobileCategory] = useState(null);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -24,6 +25,17 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
       .then((data) => {
         if (data && data.hotlinePhone) setHotline(data.hotlinePhone);
         if (data && data.whatsappNumber) setWhatsappNum(data.whatsappNumber);
+      })
+      .catch(() => {});
+
+    // Fetch live categories from API
+    fetch('http://localhost:5000/api/categories')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setCategories(data);
+          setActiveSenseCategory(data[0].id || data[0].slug);
+        }
       })
       .catch(() => {});
   }, []);
@@ -137,12 +149,13 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
                   <span>All Store Products</span>
                 </button>
 
-                {SENSE_CATEGORIES.map((cat) => {
-                  const isSelected = activeSenseCategory === cat.id;
+                {categories.map((cat) => {
+                  const catKey = cat.id || cat.slug;
+                  const isSelected = activeSenseCategory === catKey;
                   return (
                     <button
-                      key={cat.id}
-                      onMouseEnter={() => setActiveSenseCategory(cat.id)}
+                      key={catKey}
+                      onMouseEnter={() => setActiveSenseCategory(catKey)}
                       onClick={() => handleCategoryClick(cat.name)}
                       className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between transition-all ${
                         isSelected
@@ -151,7 +164,7 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
                       }`}
                     >
                       <div className="flex items-center gap-3 truncate">
-                        <i className={`fa-solid ${cat.icon} w-5 text-center text-sm ${isSelected ? 'text-white' : 'text-techla-500 dark:text-cyan-400'}`} />
+                        <i className={`fa-solid ${cat.icon || 'fa-layer-group'} w-5 text-center text-sm ${isSelected ? 'text-white' : 'text-techla-500 dark:text-cyan-400'}`} />
                         <span className="truncate">{cat.name}</span>
                       </div>
                       <i className={`fa-solid fa-chevron-right text-[11px] ${isSelected ? 'text-white' : 'text-slate-400'}`} />
@@ -163,12 +176,14 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
               {/* Right Columns: Multi-Column Subcategories (Sense.lk Style - Larger Readable Text) */}
               <div className="flex-1 p-6 bg-white dark:bg-[#071126] overflow-y-auto max-h-[500px]">
                 {(() => {
-                  const currentCategory = SENSE_CATEGORIES.find((c) => c.id === activeSenseCategory) || SENSE_CATEGORIES[0];
+                  const currentCategory = categories.find((c) => (c.id === activeSenseCategory || c.slug === activeSenseCategory)) || categories[0];
+                  if (!currentCategory) return null;
+                  const columns = Array.isArray(currentCategory.columns) ? currentCategory.columns : [];
                   return (
                     <div>
                       <div className="flex items-center justify-between pb-3.5 mb-5 border-b border-slate-100 dark:border-white/5">
                         <div className="flex items-center gap-2.5">
-                          <i className={`fa-solid ${currentCategory.icon} text-techla-600 dark:text-cyan-400 text-lg`} />
+                          <i className={`fa-solid ${currentCategory.icon || 'fa-layer-group'} text-techla-600 dark:text-cyan-400 text-lg`} />
                           <h4 className="font-heading font-black text-base text-slate-900 dark:text-white tracking-wide">
                             {currentCategory.name}
                           </h4>
@@ -184,13 +199,13 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
 
                       {/* 3-Column Subcategories Layout */}
                       <div className="grid grid-cols-3 gap-7">
-                        {currentCategory.columns.map((col, idx) => (
+                        {columns.map((col, idx) => (
                           <div key={idx} className="space-y-3">
                             <h5 className="font-heading font-black text-xs sm:text-sm text-techla-700 dark:text-cyan-300 uppercase tracking-wider pb-1.5 border-b-2 border-techla-500/40">
                               {col.title}
                             </h5>
                             <ul className="space-y-2">
-                              {col.items.map((item, itemIdx) => (
+                              {Array.isArray(col.items) && col.items.map((item, itemIdx) => (
                                 <li key={itemIdx}>
                                   <button
                                     onClick={() => handleSubItemClick(item)}
@@ -427,20 +442,22 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
 
           {/* SENSE.LK HIERARCHICAL MOBILE CATEGORY ACCORDION */}
           <div className="space-y-1">
-            {SENSE_CATEGORIES.map((cat) => {
-              const isExpanded = expandedMobileCategory === cat.id;
+            {categories.map((cat) => {
+              const catKey = cat.id || cat.slug;
+              const isExpanded = expandedMobileCategory === catKey;
+              const cols = Array.isArray(cat.columns) ? cat.columns : [];
               return (
-                <div key={cat.id} className="border border-slate-100 dark:border-white/5 rounded-xl overflow-hidden">
+                <div key={catKey} className="border border-slate-100 dark:border-white/5 rounded-xl overflow-hidden">
                   <div className="flex items-center justify-between p-2.5 bg-slate-50/50 dark:bg-white/[0.02]">
                     <button
                       onClick={() => handleCategoryClick(cat.name)}
                       className="font-bold text-xs text-slate-800 dark:text-slate-200 flex items-center gap-2 text-left truncate flex-1"
                     >
-                      <i className={`fa-solid ${cat.icon} text-techla-500 w-4 text-center shrink-0`} />
+                      <i className={`fa-solid ${cat.icon || 'fa-layer-group'} text-techla-500 w-4 text-center shrink-0`} />
                       <span className="truncate">{cat.name}</span>
                     </button>
                     <button
-                      onClick={() => setExpandedMobileCategory(isExpanded ? null : cat.id)}
+                      onClick={() => setExpandedMobileCategory(isExpanded ? null : catKey)}
                       className="w-7 h-7 rounded-lg bg-slate-200/60 dark:bg-white/10 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 ml-1"
                       aria-label="Expand category sub-items"
                     >
@@ -450,13 +467,13 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
 
                   {isExpanded && (
                     <div className="p-3 bg-white dark:bg-[#071126] border-t border-slate-100 dark:border-white/5 space-y-3 animate-in fade-in duration-150">
-                      {cat.columns.map((col, cIdx) => (
+                      {cols.map((col, cIdx) => (
                         <div key={cIdx} className="space-y-1">
                           <span className="text-[10px] font-extrabold uppercase tracking-wider text-techla-600 dark:text-cyan-400 block pb-0.5 border-b border-slate-100 dark:border-white/5">
                             {col.title}
                           </span>
                           <div className="grid grid-cols-1 gap-1 pt-1">
-                            {col.items.map((sub, sIdx) => (
+                            {Array.isArray(col.items) && col.items.map((sub, sIdx) => (
                               <button
                                 key={sIdx}
                                 onClick={() => handleSubItemClick(sub)}

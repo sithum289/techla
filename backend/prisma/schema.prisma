@@ -117,3 +117,14 @@ model SiteSetting {
   
   updatedAt       DateTime @updatedAt
 }
+
+model Category {
+  id        String   @id @default(uuid())
+  slug      String   @unique
+  name      String
+  icon      String   @default("fa-layer-group")
+  order     Int      @default(0)
+  columns   Json     @default("[]") // [{ title: "ACCESSORIES", items: ["Notebook Adapters", ...] }, ...]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}

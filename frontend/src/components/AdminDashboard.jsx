@@ -9,11 +9,28 @@ export default function AdminDashboard() {
   const { user, token, isAdmin, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState('products'); // 'products' | 'orders' | 'quotation' | 'settings'
+  const [activeTab, setActiveTab] = useState('products'); // 'products' | 'categories' | 'orders' | 'quotation' | 'settings'
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
+  const [categoriesList, setCategoriesList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('All');
+
+  // Category Manager State
+  const [editingCategory, setEditingCategory] = useState(null);
+  const [showAddCategory, setShowAddCategory] = useState(false);
+  const [categoryFormData, setCategoryFormData] = useState({
+    name: '',
+    icon: 'fa-layer-group',
+    columns: [
+      { title: 'ACCESSORIES', items: [] },
+      { title: 'MAIN ITEMS', items: [] },
+      { title: 'BRAND MODELS', items: [] },
+    ],
+  });
+  const [newColumnTitle, setNewColumnTitle] = useState('');
+  const [activeColIndex, setActiveColIndex] = useState(0);
+  const [newSubItemInput, setNewSubItemInput] = useState('');
 
   // Admin Custom Quotation Builder State
   const [quoteItems, setQuoteItems] = useState([]);
@@ -34,6 +51,7 @@ export default function AdminDashboard() {
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
   const [compressingImage, setCompressingImage] = useState(false);
+  const [compressingGallery, setCompressingGallery] = useState(false);
   const [imageCompressionInfo, setImageCompressionInfo] = useState(null);
 
   // Settings & Security State
@@ -74,6 +92,7 @@ export default function AdminDashboard() {
     inStock: true,
     condition: 'Brand New (Official Warranty)',
     image: '',
+    images: [],
     imagesInput: '',
     description: '',
     featured: false,
@@ -92,8 +111,21 @@ export default function AdminDashboard() {
       fetchOrders();
       fetchProducts();
       fetchSettings();
+      fetchCategories();
     }
   }, [token, isAdmin]);
+
+  const fetchCategories = async () => {
+    try {
+      const res = await fetch('http://localhost:5000/api/categories');
+      if (res.ok) {
+        const data = await res.json();
+        setCategoriesList(data);
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   const fetchOrders = async () => {
     try {
@@ -166,11 +198,21 @@ export default function AdminDashboard() {
   const handleFormSubmit = async (e) => {
     e.preventDefault();
     try {
-      const imagesArr = formData.imagesInput
+      // Collect images from uploaded images array + textarea URLs
+      const manualUrls = formData.imagesInput
         ? formData.imagesInput.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
         : [];
-      if (formData.image && !imagesArr.includes(formData.image)) {
-        imagesArr.unshift(formData.image);
+      
+      const combinedImages = [...(formData.images || [])];
+      for (const url of manualUrls) {
+        if (!combinedImages.includes(url)) {
+          combinedImages.push(url);
+        }
+      }
+
+      const coverImg = formData.image || (combinedImages.length > 0 ? combinedImages[0] : '');
+      if (coverImg && !combinedImages.includes(coverImg)) {
+        combinedImages.unshift(coverImg);
       }
 
       const payload = {
@@ -183,8 +225,8 @@ export default function AdminDashboard() {
         stock: Number(formData.stock) || 0,
         inStock: formData.inStock,
         condition: formData.condition,
-        image: formData.image || (imagesArr.length > 0 ? imagesArr[0] : ''),
-        images: imagesArr,
+        image: coverImg,
+        images: combinedImages,
         description: formData.description,
         featured: formData.featured,
       };
@@ -216,6 +258,7 @@ export default function AdminDashboard() {
 
   const handleEditClick = (p) => {
     setEditingProduct(p);
+    const existingImages = Array.isArray(p.images) ? p.images : [];
     setFormData({
       title: p.title,
       category: p.category,
@@ -227,7 +270,8 @@ export default function AdminDashboard() {
       inStock: p.inStock,
       condition: p.condition || 'Brand New (Official Warranty)',
       image: p.image || '',
-      imagesInput: p.images ? p.images.join('\n') : '',
+      images: existingImages,
+      imagesInput: '',
       description: p.description || '',
       featured: p.featured || false,
     });
@@ -410,8 +454,21 @@ export default function AdminDashboard() {
                   : 'bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10'
               }`}
             >
-              <i className="fa-solid fa-layer-group" />
+              <i className="fa-solid fa-box" />
               <span>Products ({products.length})</span>
+            </button>
+
+            {/* CATEGORIES & ACCESSORIES MANAGER TAB */}
+            <button
+              onClick={() => setActiveTab('categories')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+                activeTab === 'categories'
+                  ? 'bg-techla-600 text-white shadow-md shadow-techla-500/20'
+                  : 'bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+              }`}
+            >
+              <i className="fa-solid fa-list-check" />
+              <span>Categories & Accessories ({categoriesList.length})</span>
             </button>
 
             <button
@@ -545,9 +602,16 @@ export default function AdminDashboard() {
                       onChange={(e) => setFormData({ ...formData, category: e.target.value })}
                       className="w-full px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 font-semibold"
                     >
-                      {STORE_CATEGORIES.map((c) => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
+                      {/* Dynamic categories from DB + standard list */}
+                      {categoriesList.length > 0 ? (
+                        categoriesList.map((c) => (
+                          <option key={c.id} value={c.name}>{c.name}</option>
+                        ))
+                      ) : (
+                        STORE_CATEGORIES.map((c) => (
+                          <option key={c.id} value={c.name}>{c.name}</option>
+                        ))
+                      )}
                     </select>
                   </div>
 
@@ -684,15 +748,139 @@ export default function AdminDashboard() {
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider mb-1">Additional Gallery Images</label>
-                  <textarea
-                    rows={2}
-                    placeholder="https://...&#10;https://..."
-                    value={formData.imagesInput}
-                    onChange={(e) => setFormData({ ...formData, imagesInput: e.target.value })}
-                    className="w-full px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-mono"
-                  />
+                {/* MULTIPLE GALLERY PHOTOS SECTION */}
+                <div className="space-y-3 p-4 rounded-2xl bg-slate-100/70 dark:bg-white/5 border border-slate-200 dark:border-white/10">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                      <i className="fa-solid fa-images text-techla-500" />
+                      <span>Product Gallery Photos (Add 2, 3 or more photos)</span>
+                    </label>
+                    <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      Select multiple photos from device • Auto-compress to WebP
+                    </span>
+                  </div>
+
+                  {/* Multi-file Device Uploader */}
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-2 shadow-sm transition-all active:scale-95 shrink-0">
+                      <i className="fa-solid fa-cloud-arrow-up text-cyan-400" />
+                      <span>{compressingGallery ? 'Compressing Photos...' : '+ Upload Multiple Photos from Device'}</span>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*"
+                        className="hidden"
+                        disabled={compressingGallery}
+                        onChange={async (e) => {
+                          const files = Array.from(e.target.files || []);
+                          if (files.length === 0) return;
+                          setCompressingGallery(true);
+                          try {
+                            const newCompressedList = [];
+                            for (const file of files) {
+                              const result = await compressAndOptimizeImage(file);
+                              newCompressedList.push(result.dataUrl);
+                            }
+                            setFormData((prev) => {
+                              const existing = Array.isArray(prev.images) ? prev.images : [];
+                              const updated = [...existing, ...newCompressedList];
+                              return {
+                                ...prev,
+                                images: updated,
+                                // If no cover image yet, make first uploaded gallery image the cover
+                                image: prev.image || updated[0] || '',
+                              };
+                            });
+                          } catch (err) {
+                            alert('Error optimizing gallery photos: ' + err.message);
+                          } finally {
+                            setCompressingGallery(false);
+                            // reset file input
+                            e.target.value = '';
+                          }
+                        }}
+                      />
+                    </label>
+
+                    <span className="text-xs text-slate-400 font-semibold">
+                      ({formData.images ? formData.images.length : 0} photos attached)
+                    </span>
+                  </div>
+
+                  {/* Gallery Thumbnails Grid with Delete & Set Cover */}
+                  {formData.images && formData.images.length > 0 && (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5 pt-2">
+                      {formData.images.map((imgUrl, idx) => {
+                        const isCover = formData.image === imgUrl || (!formData.image && idx === 0);
+                        return (
+                          <div
+                            key={idx}
+                            className={`relative group rounded-xl overflow-hidden border-2 aspect-square bg-white dark:bg-slate-900 p-1 flex items-center justify-center ${
+                              isCover ? 'border-techla-500 shadow-md ring-2 ring-techla-500/30' : 'border-slate-200 dark:border-white/10'
+                            }`}
+                          >
+                            <img src={imgUrl} alt={`gallery-${idx}`} className="w-full h-full object-contain rounded-lg" />
+                            
+                            {/* Badges */}
+                            {isCover && (
+                              <span className="absolute bottom-1 left-1 bg-techla-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow">
+                                Cover
+                              </span>
+                            )}
+
+                            {/* Actions on hover */}
+                            <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center gap-1.5 p-1">
+                              {!isCover && (
+                                <button
+                                  type="button"
+                                  onClick={() => setFormData((prev) => ({ ...prev, image: imgUrl }))}
+                                  className="px-2 py-0.5 rounded bg-techla-600 hover:bg-techla-500 text-white text-[10px] font-bold"
+                                  title="Make this photo the main cover"
+                                >
+                                  Set Cover
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFormData((prev) => {
+                                    const nextImages = prev.images.filter((_, i) => i !== idx);
+                                    let nextCover = prev.image;
+                                    if (prev.image === imgUrl) {
+                                      nextCover = nextImages[0] || '';
+                                    }
+                                    return {
+                                      ...prev,
+                                      images: nextImages,
+                                      image: nextCover,
+                                    };
+                                  });
+                                }}
+                                className="w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs flex items-center justify-center shadow"
+                                title="Remove photo"
+                              >
+                                <i className="fa-solid fa-trash text-[10px]" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Optional Manual External URLs */}
+                  <div className="pt-2">
+                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                      Or paste additional Image URLs (one per line):
+                    </label>
+                    <textarea
+                      rows={2}
+                      placeholder="https://...&#10;https://..."
+                      value={formData.imagesInput}
+                      onChange={(e) => setFormData({ ...formData, imagesInput: e.target.value })}
+                      className="w-full px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 text-xs font-mono"
+                    />
+                  </div>
                 </div>
 
                 <div>
@@ -832,7 +1020,391 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* ==================== TAB 2: ORDERS ==================== */}
+        {/* ==================== TAB 2: CATEGORIES & ACCESSORIES MANAGER ==================== */}
+        {activeTab === 'categories' && (
+          <div className="space-y-6 animate-in fade-in">
+            {/* Header / Add Category Action */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm">
+              <div>
+                <h3 className="font-heading font-black text-base sm:text-lg text-slate-900 dark:text-white flex items-center gap-2">
+                  <i className="fa-solid fa-folder-tree text-techla-500" />
+                  <span>Sense.lk Style Category & Accessories Manager</span>
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Create and manage main departments, 3 subcategory columns, and accessories lists in real-time.
+                </p>
+              </div>
+
+              <button
+                onClick={() => {
+                  setEditingCategory(null);
+                  setCategoryFormData({
+                    name: '',
+                    icon: 'fa-layer-group',
+                    columns: [
+                      { title: 'ACCESSORIES', items: [] },
+                      { title: 'MAIN ITEMS', items: [] },
+                      { title: 'BRAND MODELS', items: [] },
+                    ],
+                  });
+                  setShowAddCategory(!showAddCategory);
+                }}
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-techla-600 to-blue-600 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md hover:scale-105 active:scale-95 transition-all"
+              >
+                <i className={`fa-solid ${showAddCategory ? 'fa-xmark' : 'fa-plus'}`} />
+                <span>{showAddCategory ? 'Close Editor' : '+ Add New Main Category'}</span>
+              </button>
+            </div>
+
+            {/* Category Creation / Editing Form */}
+            {showAddCategory && (
+              <div className="p-5 sm:p-7 rounded-3xl bg-white dark:bg-[#071126] border-2 border-techla-500/40 shadow-2xl space-y-5 animate-in fade-in">
+                <div className="flex items-center justify-between border-b border-slate-200 dark:border-white/10 pb-3">
+                  <h4 className="font-heading font-black text-sm sm:text-base text-slate-900 dark:text-white">
+                    {editingCategory ? `Edit Category: ${editingCategory.name}` : 'Create New Main Department & Accessories'}
+                  </h4>
+                  <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-techla-50 dark:bg-techla-500/20 text-techla-600 dark:text-cyan-400">
+                    Live Navbar Synced
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div>
+                    <label className="block font-bold uppercase tracking-wider mb-1">Category Title *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. GAMING & ACCESSORIES, DRONES & CAMERAS"
+                      value={categoryFormData.name}
+                      onChange={(e) => setCategoryFormData({ ...categoryFormData, name: e.target.value })}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold uppercase tracking-wider mb-1">FontAwesome Icon Class</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="fa-gamepad, fa-laptop, fa-mobile-screen, fa-camera"
+                        value={categoryFormData.icon}
+                        onChange={(e) => setCategoryFormData({ ...categoryFormData, icon: e.target.value })}
+                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 font-mono"
+                      />
+                      <div className="w-10 h-10 rounded-xl bg-techla-50 dark:bg-white/10 border border-slate-200 dark:border-white/10 flex items-center justify-center text-techla-600 dark:text-cyan-400 text-lg">
+                        <i className={`fa-solid ${categoryFormData.icon || 'fa-layer-group'}`} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Subcategory Columns & Accessories Manager */}
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                      Subcategory Columns & Inner Accessories (Sense.lk 3-Column Layout)
+                    </label>
+                    <span className="text-[11px] text-slate-400 font-semibold">
+                      {categoryFormData.columns.length} Columns Configured
+                    </span>
+                  </div>
+
+                  {/* Columns Tabs */}
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+                    {categoryFormData.columns.map((col, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setActiveColIndex(idx)}
+                        className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+                          activeColIndex === idx
+                            ? 'bg-techla-600 text-white shadow-sm'
+                            : 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <span>{col.title || `Column ${idx + 1}`}</span>
+                        <span className="text-[10px] bg-white/20 px-1.5 py-0.2 rounded-full">
+                          {col.items ? col.items.length : 0}
+                        </span>
+                      </button>
+                    ))}
+
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="New Column Title..."
+                        value={newColumnTitle}
+                        onChange={(e) => setNewColumnTitle(e.target.value)}
+                        className="px-2.5 py-1 rounded-lg text-xs bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 w-36"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!newColumnTitle.trim()) return;
+                          setCategoryFormData((prev) => ({
+                            ...prev,
+                            columns: [...prev.columns, { title: newColumnTitle.trim().toUpperCase(), items: [] }],
+                          }));
+                          setActiveColIndex(categoryFormData.columns.length);
+                          setNewColumnTitle('');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs"
+                      >
+                        + Col
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Active Column Editor Box */}
+                  {categoryFormData.columns[activeColIndex] && (
+                    <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-black uppercase text-techla-600 dark:text-cyan-400">
+                            Column Title:
+                          </span>
+                          <input
+                            type="text"
+                            value={categoryFormData.columns[activeColIndex].title}
+                            onChange={(e) => {
+                              const updated = [...categoryFormData.columns];
+                              updated[activeColIndex].title = e.target.value.toUpperCase();
+                              setCategoryFormData({ ...categoryFormData, columns: updated });
+                            }}
+                            className="px-2.5 py-1 rounded-lg font-bold text-xs bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 uppercase"
+                          />
+                        </div>
+
+                        {categoryFormData.columns.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const updated = categoryFormData.columns.filter((_, i) => i !== activeColIndex);
+                              setCategoryFormData({ ...categoryFormData, columns: updated });
+                              setActiveColIndex(Math.max(0, activeColIndex - 1));
+                            }}
+                            className="text-xs text-rose-500 hover:underline font-bold"
+                          >
+                            <i className="fa-solid fa-trash-can mr-1" /> Delete Column
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Add Item / Accessory Input */}
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="Add accessory / sub-item (e.g. Notebook Adapters, Fast Chargers, RAMs)..."
+                          value={newSubItemInput}
+                          onChange={(e) => setNewSubItemInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              if (!newSubItemInput.trim()) return;
+                              const updated = [...categoryFormData.columns];
+                              if (!updated[activeColIndex].items) updated[activeColIndex].items = [];
+                              updated[activeColIndex].items.push(newSubItemInput.trim());
+                              setCategoryFormData({ ...categoryFormData, columns: updated });
+                              setNewSubItemInput('');
+                            }
+                          }}
+                          className="flex-1 px-3 py-1.5 rounded-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (!newSubItemInput.trim()) return;
+                            const updated = [...categoryFormData.columns];
+                            if (!updated[activeColIndex].items) updated[activeColIndex].items = [];
+                            updated[activeColIndex].items.push(newSubItemInput.trim());
+                            setCategoryFormData({ ...categoryFormData, columns: updated });
+                            setNewSubItemInput('');
+                          }}
+                          className="px-4 py-1.5 rounded-xl bg-techla-600 hover:bg-techla-500 text-white font-bold text-xs shrink-0"
+                        >
+                          + Add Item
+                        </button>
+                      </div>
+
+                      {/* Pill List of Accessories in Column */}
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {categoryFormData.columns[activeColIndex].items?.map((item, itemIdx) => (
+                          <span
+                            key={itemIdx}
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-700 dark:text-slate-200 shadow-sm"
+                          >
+                            <span>{item}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const updated = [...categoryFormData.columns];
+                                updated[activeColIndex].items = updated[activeColIndex].items.filter((_, i) => i !== itemIdx);
+                                setCategoryFormData({ ...categoryFormData, columns: updated });
+                              }}
+                              className="text-slate-400 hover:text-rose-500 ml-1 text-xs"
+                              title="Remove item"
+                            >
+                              ✕
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Save Category Buttons */}
+                <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-white/5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!categoryFormData.name.trim()) {
+                        alert('Please enter a category title');
+                        return;
+                      }
+                      try {
+                        const url = editingCategory
+                          ? `http://localhost:5000/api/categories/${editingCategory.id}`
+                          : 'http://localhost:5000/api/categories';
+                        const method = editingCategory ? 'PUT' : 'POST';
+
+                        const res = await fetch(url, {
+                          method,
+                          headers: {
+                            'Content-Type': 'application/json',
+                            Authorization: `Bearer ${token}`,
+                          },
+                          body: JSON.stringify(categoryFormData),
+                        });
+
+                        if (res.ok) {
+                          setShowAddCategory(false);
+                          setEditingCategory(null);
+                          fetchCategories();
+                        } else {
+                          const errData = await res.json();
+                          alert('Error: ' + (errData.error || 'Failed to save category'));
+                        }
+                      } catch (err) {
+                        alert('Failed: ' + err.message);
+                      }
+                    }}
+                    className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-techla-600 to-blue-600 text-white font-bold text-xs shadow-md active:scale-95 transition-all"
+                  >
+                    {editingCategory ? 'Update Category' : 'Save & Publish Category'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAddCategory(false);
+                      setEditingCategory(null);
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300 font-bold text-xs"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* List of Existing Categories with Columns & Items Preview */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {categoriesList.map((cat) => (
+                <div
+                  key={cat.id}
+                  className="p-5 rounded-2xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-4 hover:border-techla-500/50 transition-all flex flex-col justify-between"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2 border-b border-slate-100 dark:border-white/5 pb-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-techla-50 dark:bg-white/10 text-techla-600 dark:text-cyan-400 flex items-center justify-center text-lg">
+                          <i className={`fa-solid ${cat.icon || 'fa-layer-group'}`} />
+                        </div>
+                        <div>
+                          <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
+                            {cat.name}
+                          </h4>
+                          <span className="text-[10px] text-slate-400 font-mono">
+                            slug: {cat.slug} • order: {cat.order}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => {
+                            setEditingCategory(cat);
+                            setCategoryFormData({
+                              name: cat.name,
+                              icon: cat.icon || 'fa-layer-group',
+                              columns: Array.isArray(cat.columns) && cat.columns.length > 0 ? cat.columns : [
+                                { title: 'ACCESSORIES', items: [] },
+                                { title: 'MAIN ITEMS', items: [] },
+                                { title: 'BRAND MODELS', items: [] },
+                              ],
+                            });
+                            setShowAddCategory(true);
+                            window.scrollTo({ top: 300, behavior: 'smooth' });
+                          }}
+                          className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-techla-500 hover:text-white text-slate-700 dark:text-slate-200 flex items-center justify-center transition-colors"
+                          title="Edit Category & Accessories"
+                        >
+                          <i className="fa-solid fa-pen-to-square text-xs" />
+                        </button>
+
+                        <button
+                          onClick={async () => {
+                            if (!window.confirm(`Delete category "${cat.name}" and all its accessories?`)) return;
+                            try {
+                              const res = await fetch(`http://localhost:5000/api/categories/${cat.id}`, {
+                                method: 'DELETE',
+                                headers: { Authorization: `Bearer ${token}` },
+                              });
+                              if (res.ok) fetchCategories();
+                            } catch (err) {
+                              alert('Delete error: ' + err.message);
+                            }
+                          }}
+                          className="w-8 h-8 rounded-xl bg-rose-500/10 hover:bg-rose-500 hover:text-white text-rose-500 flex items-center justify-center transition-colors"
+                          title="Delete Category"
+                        >
+                          <i className="fa-solid fa-trash-can text-xs" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Columns Preview */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                      {Array.isArray(cat.columns) && cat.columns.map((col, cIdx) => (
+                        <div key={cIdx} className="p-2.5 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-100 dark:border-white/5 space-y-1.5">
+                          <span className="font-heading font-black text-[10px] text-techla-600 dark:text-cyan-400 uppercase tracking-wider block border-b border-slate-200 dark:border-white/5 pb-0.5">
+                            {col.title} ({col.items?.length || 0})
+                          </span>
+                          <ul className="text-[11px] text-slate-600 dark:text-slate-300 space-y-1 line-clamp-4">
+                            {col.items?.slice(0, 4).map((item, iIdx) => (
+                              <li key={iIdx} className="truncate">• {item}</li>
+                            ))}
+                            {(col.items?.length || 0) > 4 && (
+                              <li className="text-[10px] text-slate-400 font-semibold">+ {col.items.length - 4} more</li>
+                            )}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="pt-2 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1">
+                    <i className="fa-solid fa-circle-check text-[10px]" />
+                    <span>Synchronized across Desktop Navbar & Mobile QuickBar</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ==================== TAB 3: ORDERS ==================== */}
         {activeTab === 'orders' && (
           <div className="space-y-3.5">
             {orders.length === 0 ? (

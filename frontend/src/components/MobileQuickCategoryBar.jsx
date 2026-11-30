@@ -1,8 +1,20 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { SENSE_CATEGORIES } from '../constants/categories';
 
 export default function MobileQuickCategoryBar({ activeCategory, onSelectCategory }) {
   const [selectedDept, setSelectedDept] = useState(null);
+  const [categories, setCategories] = useState(SENSE_CATEGORIES);
+
+  useEffect(() => {
+    fetch('http://localhost:5000/api/categories')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setCategories(data);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Clicking the department button or arrow toggles the subcategory pills strictly IN-PLACE (without auto-scrolling down)
   const handleToggleDept = (e, dept) => {
@@ -57,11 +69,12 @@ export default function MobileQuickCategoryBar({ activeCategory, onSelectCategor
         </button>
 
         {/* Sense.lk Departments */}
-        {SENSE_CATEGORIES.map((dept) => {
-          const isDeptActive = selectedDept?.id === dept.id || activeCategory === dept.name;
+        {categories.map((dept) => {
+          const deptKey = dept.id || dept.slug;
+          const isDeptActive = selectedDept?.id === dept.id || selectedDept?.slug === dept.slug || activeCategory === dept.name;
           return (
             <div
-              key={dept.id}
+              key={deptKey}
               className={`flex items-center rounded-xl shrink-0 transition-all ${
                 isDeptActive
                   ? 'bg-techla-600 text-white shadow-md shadow-techla-500/30 ring-2 ring-cyan-400/50'
@@ -74,7 +87,7 @@ export default function MobileQuickCategoryBar({ activeCategory, onSelectCategor
                 onClick={() => handleDeptSelect(dept)}
                 className="flex items-center gap-1.5 pl-3.5 pr-2 py-2 text-xs font-bold shrink-0 active:scale-95 transition-transform"
               >
-                <i className={`fa-solid ${dept.icon} text-xs ${isDeptActive ? 'text-white' : 'text-techla-500 dark:text-cyan-400'}`} />
+                <i className={`fa-solid ${dept.icon || 'fa-layer-group'} text-xs ${isDeptActive ? 'text-white' : 'text-techla-500 dark:text-cyan-400'}`} />
                 <span>{dept.name}</span>
               </button>
 
@@ -88,7 +101,7 @@ export default function MobileQuickCategoryBar({ activeCategory, onSelectCategor
                 title="View subcategories"
                 aria-label={`Toggle ${dept.name} subcategories`}
               >
-                <i className={`fa-solid fa-chevron-down transition-transform duration-200 ${selectedDept?.id === dept.id ? 'rotate-180 text-amber-300' : ''}`} />
+                <i className={`fa-solid fa-chevron-down transition-transform duration-200 ${(selectedDept?.id === dept.id || selectedDept?.slug === dept.slug) ? 'rotate-180 text-amber-300' : ''}`} />
               </button>
             </div>
           );
