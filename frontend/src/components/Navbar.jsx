@@ -4,11 +4,13 @@ import { useTheme } from '../context/ThemeContext';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { Link } from 'react-router-dom';
-import { STORE_CATEGORIES } from '../constants/categories';
+import { STORE_CATEGORIES, SENSE_CATEGORIES } from '../constants/categories';
 
 export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [megaMenuOpen, setMegaMenuOpen] = useState(false);
+  const [activeSenseCategory, setActiveSenseCategory] = useState(SENSE_CATEGORIES[0]?.id || 'laptops-accessories');
+  const [expandedMobileCategory, setExpandedMobileCategory] = useState(null);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [hotline, setHotline] = useState('+94 77 123 4567');
   const [whatsappNum, setWhatsappNum] = useState('94771234567');
@@ -28,6 +30,14 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
 
   const handleCategoryClick = (catId) => {
     if (onSelectCategory) onSelectCategory(catId);
+    setMegaMenuOpen(false);
+    setMobileMenuOpen(false);
+    const storeEl = document.getElementById('store');
+    if (storeEl) storeEl.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const handleSubItemClick = (subItemText) => {
+    if (onSearchChange) onSearchChange(subItemText);
     setMegaMenuOpen(false);
     setMobileMenuOpen(false);
     const storeEl = document.getElementById('store');
@@ -109,34 +119,95 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
             className="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 border border-slate-200 dark:border-white/10 text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-2.5 transition-all shadow-sm"
           >
             <i className="fa-solid fa-bars-staggered text-techla-600 dark:text-cyan-400" />
-            <span>All Categories</span>
+            <span>Categories</span>
             <i className={`fa-solid fa-chevron-down text-[10px] transition-transform ${megaMenuOpen ? 'rotate-180' : ''}`} />
           </button>
 
-          {/* Mega Menu Dropdown */}
+          {/* Sense.lk EXACT 2-TIER MEGA MENU CONTAINER (Enlarged Fonts, Clearer Readability) */}
           {megaMenuOpen && (
-            <div className="absolute top-12 left-0 w-80 max-h-[75vh] overflow-y-auto bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-2.5 z-50 animate-in fade-in zoom-in-95 space-y-1 scrollbar-thin scrollbar-thumb-slate-300 dark:scrollbar-thumb-white/20">
-              <div className="text-[10px] font-extrabold uppercase tracking-widest text-slate-400 px-3 py-1.5 sticky top-0 bg-white/95 dark:bg-[#071126]/95 backdrop-blur-sm z-10 border-b border-slate-100 dark:border-white/5 flex items-center justify-between">
-                <span>Browse Departments</span>
-                <span className="text-[9px] lowercase font-normal opacity-70">scroll for more ↓</span>
-              </div>
-              <button
-                onClick={() => handleCategoryClick('all')}
-                className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-techla-500 hover:text-white flex items-center gap-2.5 transition-colors"
-              >
-                <i className="fa-solid fa-layer-group w-4 text-center" />
-                <span>All Store Products</span>
-              </button>
-              {STORE_CATEGORIES.map((cat) => (
+            <div className="absolute top-12 left-0 w-[960px] bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl z-50 animate-in fade-in zoom-in-95 flex overflow-hidden">
+              
+              {/* Left Column: Vertical Category List (Bigger Fonts & Padding) */}
+              <div className="w-72 border-r border-slate-100 dark:border-white/10 bg-slate-50/70 dark:bg-white/[0.03] p-2.5 space-y-1.5 shrink-0">
                 <button
-                  key={cat.id}
-                  onClick={() => handleCategoryClick(cat.id)}
-                  className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-techla-500 hover:text-white flex items-center gap-2.5 transition-colors group"
+                  onClick={() => handleCategoryClick('all')}
+                  className="w-full text-left px-3.5 py-2.5 rounded-xl text-sm font-black uppercase tracking-wider text-slate-900 dark:text-white hover:bg-techla-600 hover:text-white flex items-center gap-3 transition-colors"
                 >
-                  <i className={`fa-solid ${cat.icon} w-4 text-center text-techla-500 group-hover:text-white`} />
-                  <span className="truncate">{cat.name}</span>
+                  <i className="fa-solid fa-layer-group text-techla-600 dark:text-cyan-400 w-5 text-center text-base" />
+                  <span>All Store Products</span>
                 </button>
-              ))}
+
+                {SENSE_CATEGORIES.map((cat) => {
+                  const isSelected = activeSenseCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      onMouseEnter={() => setActiveSenseCategory(cat.id)}
+                      onClick={() => handleCategoryClick(cat.name)}
+                      className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-between transition-all ${
+                        isSelected
+                          ? 'bg-techla-600 text-white shadow-md'
+                          : 'text-slate-800 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 truncate">
+                        <i className={`fa-solid ${cat.icon} w-5 text-center text-sm ${isSelected ? 'text-white' : 'text-techla-500 dark:text-cyan-400'}`} />
+                        <span className="truncate">{cat.name}</span>
+                      </div>
+                      <i className={`fa-solid fa-chevron-right text-[11px] ${isSelected ? 'text-white' : 'text-slate-400'}`} />
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Right Columns: Multi-Column Subcategories (Sense.lk Style - Larger Readable Text) */}
+              <div className="flex-1 p-6 bg-white dark:bg-[#071126] overflow-y-auto max-h-[500px]">
+                {(() => {
+                  const currentCategory = SENSE_CATEGORIES.find((c) => c.id === activeSenseCategory) || SENSE_CATEGORIES[0];
+                  return (
+                    <div>
+                      <div className="flex items-center justify-between pb-3.5 mb-5 border-b border-slate-100 dark:border-white/5">
+                        <div className="flex items-center gap-2.5">
+                          <i className={`fa-solid ${currentCategory.icon} text-techla-600 dark:text-cyan-400 text-lg`} />
+                          <h4 className="font-heading font-black text-base text-slate-900 dark:text-white tracking-wide">
+                            {currentCategory.name}
+                          </h4>
+                        </div>
+                        <button
+                          onClick={() => handleCategoryClick(currentCategory.name)}
+                          className="text-xs sm:text-sm font-bold text-techla-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
+                        >
+                          <span>View All in {currentCategory.name}</span>
+                          <i className="fa-solid fa-arrow-right text-xs" />
+                        </button>
+                      </div>
+
+                      {/* 3-Column Subcategories Layout */}
+                      <div className="grid grid-cols-3 gap-7">
+                        {currentCategory.columns.map((col, idx) => (
+                          <div key={idx} className="space-y-3">
+                            <h5 className="font-heading font-black text-xs sm:text-sm text-techla-700 dark:text-cyan-300 uppercase tracking-wider pb-1.5 border-b-2 border-techla-500/40">
+                              {col.title}
+                            </h5>
+                            <ul className="space-y-2">
+                              {col.items.map((item, itemIdx) => (
+                                <li key={itemIdx}>
+                                  <button
+                                    onClick={() => handleSubItemClick(item)}
+                                    className="text-left text-xs sm:text-[13px] font-semibold text-slate-700 dark:text-slate-200 hover:text-techla-600 dark:hover:text-cyan-400 transition-colors w-full truncate leading-relaxed hover:translate-x-0.5 transform"
+                                  >
+                                    {item}
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
             </div>
           )}
         </div>
@@ -344,24 +415,65 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
           )}
           
           <div className="text-[11px] font-black uppercase tracking-wider text-slate-400 pt-1">
-            Categories
+            Sense.lk Style Store Categories
           </div>
           <button
             onClick={() => handleCategoryClick('all')}
-            className="block w-full text-left py-2 font-bold text-slate-900 dark:text-white hover:text-techla-600"
+            className="block w-full text-left py-2 font-bold text-slate-900 dark:text-white hover:text-techla-600 flex items-center gap-2"
           >
-            🛒 All Store Products
+            <i className="fa-solid fa-layer-group text-techla-600 dark:text-cyan-400 w-4" />
+            <span>All Store Products</span>
           </button>
-          {STORE_CATEGORIES.map((c) => (
-            <button
-              key={c.id}
-              onClick={() => handleCategoryClick(c.id)}
-              className="block w-full text-left py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-techla-600 flex items-center gap-2"
-            >
-              <i className={`fa-solid ${c.icon} text-techla-500 w-4`} />
-              <span>{c.name}</span>
-            </button>
-          ))}
+
+          {/* SENSE.LK HIERARCHICAL MOBILE CATEGORY ACCORDION */}
+          <div className="space-y-1">
+            {SENSE_CATEGORIES.map((cat) => {
+              const isExpanded = expandedMobileCategory === cat.id;
+              return (
+                <div key={cat.id} className="border border-slate-100 dark:border-white/5 rounded-xl overflow-hidden">
+                  <div className="flex items-center justify-between p-2.5 bg-slate-50/50 dark:bg-white/[0.02]">
+                    <button
+                      onClick={() => handleCategoryClick(cat.name)}
+                      className="font-bold text-xs text-slate-800 dark:text-slate-200 flex items-center gap-2 text-left truncate flex-1"
+                    >
+                      <i className={`fa-solid ${cat.icon} text-techla-500 w-4 text-center shrink-0`} />
+                      <span className="truncate">{cat.name}</span>
+                    </button>
+                    <button
+                      onClick={() => setExpandedMobileCategory(isExpanded ? null : cat.id)}
+                      className="w-7 h-7 rounded-lg bg-slate-200/60 dark:bg-white/10 flex items-center justify-center text-slate-600 dark:text-slate-300 shrink-0 ml-1"
+                      aria-label="Expand category sub-items"
+                    >
+                      <i className={`fa-solid fa-chevron-down text-[10px] transition-transform ${isExpanded ? 'rotate-180 text-techla-600' : ''}`} />
+                    </button>
+                  </div>
+
+                  {isExpanded && (
+                    <div className="p-3 bg-white dark:bg-[#071126] border-t border-slate-100 dark:border-white/5 space-y-3 animate-in fade-in duration-150">
+                      {cat.columns.map((col, cIdx) => (
+                        <div key={cIdx} className="space-y-1">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-techla-600 dark:text-cyan-400 block pb-0.5 border-b border-slate-100 dark:border-white/5">
+                            {col.title}
+                          </span>
+                          <div className="grid grid-cols-1 gap-1 pt-1">
+                            {col.items.map((sub, sIdx) => (
+                              <button
+                                key={sIdx}
+                                onClick={() => handleSubItemClick(sub)}
+                                className="text-left text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-techla-600 py-0.5 truncate block"
+                              >
+                                • {sub}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
 
           <div className="border-t border-slate-200 dark:border-white/10 pt-3">
             <a

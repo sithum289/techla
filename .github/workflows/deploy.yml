@@ -33,6 +33,9 @@ jobs:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
+          port: 21
+          protocol: ftp
+          timeout: 120000
           local-dir: frontend/dist/
           server-dir: ./
           dangerous-clean-slate: false
@@ -63,6 +66,9 @@ jobs:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_BACKEND_USERNAME }}
           password: ${{ secrets.FTP_BACKEND_PASSWORD }}
+          port: 21
+          protocol: ftp
+          timeout: 120000
           local-dir: backend/
           server-dir: ./
           dangerous-clean-slate: false
