@@ -349,49 +349,77 @@ export default function ProductDetailModal({ product, onClose }) {
 
       {/* FULLSCREEN LIGHTBOX IMAGE VIEWER (Touch / Click Full View) */}
       {isZoomOpen && (
-        <div className="fixed inset-0 z-[400] bg-black/95 backdrop-blur-xl flex flex-col items-center justify-between p-3 sm:p-6 animate-in fade-in duration-200">
-          {/* Top Bar with Counter and Close Button */}
-          <div className="w-full max-w-5xl flex items-center justify-between text-white py-2 shrink-0">
-            <div className="flex items-center gap-2">
-              <span className="font-heading font-black text-xs sm:text-sm text-cyan-400 truncate max-w-xs sm:max-w-md">
+        <div className="fixed inset-0 z-[500] bg-black/95 backdrop-blur-2xl flex flex-col items-center justify-between p-3 sm:p-5 select-none animate-in fade-in duration-150">
+          
+          {/* Dim Backdrop Click to Close */}
+          <div
+            className="absolute inset-0 z-0 cursor-pointer"
+            onClick={() => setIsZoomOpen(false)}
+            title="Click anywhere to close full screen"
+          />
+
+          {/* 1. FIXED TOP CORNER CLOSE BUTTON (Fixed to screen viewport, ALWAYS visible) */}
+          <button
+            onClick={() => setIsZoomOpen(false)}
+            className="fixed top-4 right-4 sm:top-6 sm:right-6 z-[520] px-4 py-2 rounded-full bg-rose-600 hover:bg-rose-700 active:scale-90 text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-[0_10px_30px_rgba(225,29,72,0.7)] border-2 border-white cursor-pointer transition-all"
+            title="Back to Product Details (Esc)"
+          >
+            <i className="fa-solid fa-xmark text-sm" />
+            <span>CLOSE (✕)</span>
+          </button>
+
+          {/* 2. Top Header Bar */}
+          <div className="relative z-10 w-full max-w-5xl flex items-center justify-between text-white py-1 shrink-0 px-2">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setIsZoomOpen(false)}
+                className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold flex items-center gap-1.5 border border-white/10 transition-colors"
+              >
+                <i className="fa-solid fa-arrow-left text-xs" />
+                <span>Back</span>
+              </button>
+              <span className="font-heading font-black text-xs sm:text-sm text-cyan-400 truncate max-w-xs sm:max-w-md hidden sm:inline">
                 {title}
               </span>
-              <span className="text-xs text-white/60">
-                ({selectedImg + 1} / {gallery.length})
+              <span className="text-xs text-white/70 bg-white/10 px-2 py-0.5 rounded-md font-mono">
+                {selectedImg + 1} / {gallery.length}
               </span>
             </div>
-
-            <button
-              onClick={() => setIsZoomOpen(false)}
-              className="px-4 py-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-lg border border-white/20 cursor-pointer active:scale-95 transition-all"
-            >
-              <i className="fa-solid fa-xmark text-sm" />
-              <span>Close (✕)</span>
-            </button>
           </div>
 
-          {/* Main Fullscreen Image Area with Prev/Next Controls */}
-          <div className="relative w-full flex-1 flex items-center justify-center overflow-hidden my-2">
+          {/* 3. Main Fullscreen Image Area with Prev/Next Controls */}
+          <div className="relative z-10 w-full flex-1 flex items-center justify-center overflow-hidden my-2">
             {gallery.length > 1 && (
               <button
-                onClick={() => setSelectedImg((prev) => (prev > 0 ? prev - 1 : gallery.length - 1))}
-                className="absolute left-2 sm:left-4 z-10 w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-white/10 hover:bg-white/25 active:scale-90 text-white flex items-center justify-center backdrop-blur-md border border-white/20 transition-all cursor-pointer"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedImg((prev) => (prev > 0 ? prev - 1 : gallery.length - 1));
+                }}
+                className="absolute left-2 sm:left-6 z-20 w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-black/60 hover:bg-black/90 active:scale-90 text-white flex items-center justify-center backdrop-blur-md border border-white/20 shadow-xl transition-all cursor-pointer"
                 aria-label="Previous photo"
               >
                 <i className="fa-solid fa-chevron-left text-base sm:text-xl" />
               </button>
             )}
 
-            <img
-              src={gallery[selectedImg] || product.image}
-              alt={title}
-              className="max-w-full max-h-[75vh] object-contain rounded-2xl shadow-2xl transition-all select-none"
-            />
+            <div
+              className="relative max-w-full max-h-[75vh] flex items-center justify-center p-2 cursor-default"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <img
+                src={gallery[selectedImg] || product.image}
+                alt={title}
+                className="max-w-full max-h-[75vh] object-contain rounded-2xl shadow-2xl transition-all"
+              />
+            </div>
 
             {gallery.length > 1 && (
               <button
-                onClick={() => setSelectedImg((prev) => (prev < gallery.length - 1 ? prev + 1 : 0))}
-                className="absolute right-2 sm:right-4 z-10 w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-white/10 hover:bg-white/25 active:scale-90 text-white flex items-center justify-center backdrop-blur-md border border-white/20 transition-all cursor-pointer"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setSelectedImg((prev) => (prev < gallery.length - 1 ? prev + 1 : 0));
+                }}
+                className="absolute right-2 sm:right-6 z-20 w-11 h-11 sm:w-14 sm:h-14 rounded-full bg-black/60 hover:bg-black/90 active:scale-90 text-white flex items-center justify-center backdrop-blur-md border border-white/20 shadow-xl transition-all cursor-pointer"
                 aria-label="Next photo"
               >
                 <i className="fa-solid fa-chevron-right text-base sm:text-xl" />
@@ -399,16 +427,19 @@ export default function ProductDetailModal({ product, onClose }) {
             )}
           </div>
 
-          {/* Bottom Thumbnails Strip in Lightbox */}
+          {/* 4. Bottom Thumbnails Strip in Lightbox */}
           {gallery.length > 1 && (
-            <div className="flex gap-2 overflow-x-auto p-2 scrollbar-none max-w-xl mx-auto shrink-0 justify-center">
+            <div
+              className="relative z-10 flex gap-2 overflow-x-auto p-2 scrollbar-none max-w-xl mx-auto shrink-0 justify-center"
+              onClick={(e) => e.stopPropagation()}
+            >
               {gallery.map((imgUrl, idx) => (
                 <button
                   key={idx}
                   onClick={() => setSelectedImg(idx)}
                   className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden border-2 transition-all shrink-0 bg-white/5 p-1 ${
                     selectedImg === idx
-                      ? 'border-cyan-400 scale-105 shadow-lg ring-2 ring-cyan-400/40'
+                      ? 'border-cyan-400 scale-105 shadow-lg ring-2 ring-cyan-400/50'
                       : 'border-white/10 opacity-50 hover:opacity-100'
                   }`}
                 >
