@@ -30,6 +30,18 @@ function StoreFront() {
     if (storeEl) storeEl.scrollIntoView({ behavior: 'smooth' });
   };
 
+  const handleSearchChange = (query) => {
+    setSearchQuery(query);
+    // When searching, ensure activeCategory doesn't block the results
+    if (query && query.trim()) {
+      setActiveCategory('all');
+    }
+    const storeEl = document.getElementById('store');
+    if (storeEl && query && query.trim()) {
+      storeEl.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
   return (
     <div className="relative min-h-screen bg-slate-50 dark:bg-[#050813] text-slate-900 dark:text-slate-100 font-sans selection:bg-techla-500 selection:text-white overflow-x-hidden transition-colors duration-300">
       {/* Dynamic Network Canvas */}
@@ -37,7 +49,7 @@ function StoreFront() {
 
       {/* Navigation with Sense.lk Style Mega Dropdown */}
       <Navbar
-        onSearchChange={setSearchQuery}
+        onSearchChange={handleSearchChange}
         searchQuery={searchQuery}
         onSelectCategory={handleSelectCategory}
       />

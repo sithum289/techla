@@ -72,8 +72,18 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
   // Filtered and Sorted products
   const filteredProducts = useMemo(() => {
     let result = dbProducts.filter((item) => {
-      // Category filter (support broad category matching, subcategories, and aliases)
-      if (activeCategory && activeCategory !== 'all') {
+      // 1. Search query (Takes priority across title, brand, description, and category)
+      if (searchQuery && searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const matchTitle = item.title?.toLowerCase().includes(q);
+        const matchBrand = item.brand?.toLowerCase().includes(q);
+        const matchDesc = item.description?.toLowerCase().includes(q);
+        const matchCat = item.category?.toLowerCase().includes(q);
+        if (!matchTitle && !matchBrand && !matchDesc && !matchCat) return false;
+      }
+
+      // 2. Category filter (Skip if 'all' or 'all store products')
+      if (activeCategory && activeCategory !== 'all' && activeCategory.toLowerCase() !== 'all store products') {
         const itemCat = (item.category || '').toLowerCase();
         const activeCat = activeCategory.toLowerCase();
         
@@ -103,16 +113,6 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
         if (!matchesCategory) {
           return false;
         }
-      }
-
-      // Search query
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        const matchTitle = item.title?.toLowerCase().includes(q);
-        const matchBrand = item.brand?.toLowerCase().includes(q);
-        const matchDesc = item.description?.toLowerCase().includes(q);
-        const matchCat = item.category?.toLowerCase().includes(q);
-        if (!matchTitle && !matchBrand && !matchDesc && !matchCat) return false;
       }
 
       // Brand Checklist
@@ -295,7 +295,7 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
                   <button
                     onClick={() => setActiveCategory && setActiveCategory('all')}
                     className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between transition-colors ${
-                      activeCategory === 'all'
+                      activeCategory === 'all' || activeCategory.toLowerCase() === 'all store products'
                         ? 'bg-techla-500 text-white font-bold'
                         : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
                     }`}
@@ -304,8 +304,12 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
                     <span className="text-[10px] opacity-75">{dbProducts.length}</span>
                   </button>
 
-                  {STORE_CATEGORIES.map((c) => {
-                    const count = dbProducts.filter((p) => p.category.toLowerCase() === c.id.toLowerCase()).length;
+                  {STORE_CATEGORIES.filter((c) => c.id !== 'all').map((c) => {
+                    const count = dbProducts.filter((p) => {
+                      const itemCat = (p.category || '').toLowerCase();
+                      const targetCat = c.id.toLowerCase();
+                      return itemCat === targetCat || itemCat.includes(targetCat) || targetCat.includes(itemCat);
+                    }).length;
                     return (
                       <button
                         key={c.id}
