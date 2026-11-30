@@ -275,16 +275,25 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
                 <Link
                   to="/admin"
                   className="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-xs font-bold flex items-center gap-1.5 transition-all"
+                  title="Admin Dashboard"
                 >
                   <i className="fa-solid fa-shield-halved text-xs" />
                   <span className="hidden sm:inline">Admin</span>
                 </Link>
-              ) : (
-                <div className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  <i className="fa-solid fa-user text-techla-500 text-xs" />
-                  <span className="max-w-[60px] sm:max-w-[80px] truncate">{user.name || user.email.split('@')[0]}</span>
-                </div>
-              )}
+              ) : null}
+
+              {/* Single Letter Avatar Circle (Sense.lk / Modern Google Style) */}
+              <div
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-techla-600 to-cyan-500 text-white font-black text-xs sm:text-sm flex items-center justify-center shadow-md shadow-techla-500/20 uppercase ring-2 ring-white/10 select-none"
+                title={user.name || user.email}
+              >
+                {user.avatar ? (
+                  <img src={user.avatar} alt="User" className="w-full h-full object-cover rounded-xl" />
+                ) : (
+                  (user.name || user.email || 'U').charAt(0).toUpperCase()
+                )}
+              </div>
+
               <button
                 onClick={logout}
                 className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-rose-500/10 hover:text-rose-500 text-slate-500 flex items-center justify-center transition-colors"

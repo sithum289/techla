@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
+const GOOGLE_CLIENT_ID = '996050949395-spfcg1ku7llkdcpo1favluca81tn5liu.apps.googleusercontent.com';
+
 export default function AuthModal() {
-  const { isAuthModalOpen, setIsAuthModalOpen, login, register } = useAuth();
+  const { isAuthModalOpen, setIsAuthModalOpen, login, register, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState('');
@@ -12,6 +14,60 @@ export default function AuthModal() {
   const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const googleBtnRef = useRef(null);
+
+  // Initialize Official Google One-Tap / Button
+  useEffect(() => {
+    if (!isAuthModalOpen) return;
+
+    const handleGoogleResponse = async (response) => {
+      try {
+        setError('');
+        setLoading(true);
+        const loggedUser = await loginWithGoogle(response.credential);
+        if (loggedUser && loggedUser.role === 'ADMIN') {
+          navigate('/admin');
+        }
+      } catch (err) {
+        setError(err.message || 'Google sign-in failed');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    const initializeGsi = () => {
+      if (window.google?.accounts?.id) {
+        window.google.accounts.id.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          callback: handleGoogleResponse,
+        });
+
+        if (googleBtnRef.current) {
+          googleBtnRef.current.innerHTML = '';
+          window.google.accounts.id.renderButton(googleBtnRef.current, {
+            theme: 'filled_blue',
+            size: 'large',
+            shape: 'pill',
+            width: 320,
+            text: isRegister ? 'signup_with' : 'signin_with',
+          });
+        }
+      }
+    };
+
+    // If script already loaded
+    if (window.google?.accounts?.id) {
+      initializeGsi();
+    } else {
+      const timer = setInterval(() => {
+        if (window.google?.accounts?.id) {
+          clearInterval(timer);
+          initializeGsi();
+        }
+      }, 300);
+      return () => clearInterval(timer);
+    }
+  }, [isAuthModalOpen, isRegister]);
 
   if (!isAuthModalOpen) return null;
 
@@ -139,6 +195,23 @@ export default function AuthModal() {
             {loading ? 'Please wait...' : isRegister ? 'Register' : 'Sign In'}
           </button>
         </form>
+
+        {/* Divider */}
+        <div className="relative my-5">
+          <div className="absolute inset-0 flex items-center">
+            <div className="w-full border-t border-slate-200 dark:border-white/10" />
+          </div>
+          <div className="relative flex justify-center text-xs uppercase">
+            <span className="bg-white dark:bg-[#071126] px-3 text-slate-400 font-bold tracking-wider">
+              Or continue with
+            </span>
+          </div>
+        </div>
+
+        {/* Official Google Sign-In Button Container */}
+        <div className="flex justify-center w-full min-h-[44px]">
+          <div ref={googleBtnRef} className="flex justify-center" />
+        </div>
 
         <div className="mt-6 text-center text-xs text-slate-500 dark:text-slate-400">
           {isRegister ? (

@@ -62,6 +62,23 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
+  const loginWithGoogle = async (credential) => {
+    const res = await fetch(`${API_BASE}/auth/google`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credential }),
+    });
+
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Google login failed');
+
+    localStorage.setItem('techla_token', data.token);
+    setToken(data.token);
+    setUser(data.user);
+    setIsAuthModalOpen(false);
+    return data.user;
+  };
+
   const logout = () => {
     localStorage.removeItem('techla_token');
     setToken(null);
@@ -76,6 +93,7 @@ export function AuthProvider({ children }) {
         loading,
         login,
         register,
+        loginWithGoogle,
         logout,
         isAdmin: user?.role === 'ADMIN',
         isAuthModalOpen,

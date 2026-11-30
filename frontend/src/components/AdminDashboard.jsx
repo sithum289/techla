@@ -9,10 +9,12 @@ export default function AdminDashboard() {
   const { user, token, isAdmin, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState('products'); // 'products' | 'categories' | 'orders' | 'quotation' | 'settings'
+  const [activeTab, setActiveTab] = useState('products'); // 'products' | 'categories' | 'orders' | 'users' | 'quotation' | 'settings'
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [categoriesList, setCategoriesList] = useState([]);
+  const [usersList, setUsersList] = useState([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('All');
 
@@ -112,8 +114,26 @@ export default function AdminDashboard() {
       fetchProducts();
       fetchSettings();
       fetchCategories();
+      fetchUsers();
     }
   }, [token, isAdmin]);
+
+  const fetchUsers = async () => {
+    setLoadingUsers(true);
+    try {
+      const res = await fetch('http://localhost:5000/api/auth/users', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setUsersList(data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch users:', err);
+    } finally {
+      setLoadingUsers(false);
+    }
+  };
 
   const fetchCategories = async () => {
     try {
@@ -481,6 +501,22 @@ export default function AdminDashboard() {
             >
               <i className="fa-solid fa-bag-shopping" />
               <span>Orders ({orders.length})</span>
+            </button>
+
+            {/* REGISTERED CUSTOMERS / USERS TAB */}
+            <button
+              onClick={() => {
+                setActiveTab('users');
+                fetchUsers();
+              }}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+                activeTab === 'users'
+                  ? 'bg-techla-600 text-white shadow-md shadow-techla-500/20'
+                  : 'bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+              }`}
+            >
+              <i className="fa-solid fa-users" />
+              <span>Customers ({usersList.length})</span>
             </button>
 
             {/* SENSE.LK STYLE QUOTATION GENERATOR TAB */}
@@ -1841,6 +1877,134 @@ export default function AdminDashboard() {
               </button>
             </form>
 
+          </div>
+        )}
+
+        {/* ==================== TAB: CUSTOMERS / REGISTERED USERS ==================== */}
+        {activeTab === 'users' && (
+          <div className="space-y-6">
+            <div className="p-6 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100 dark:border-white/5">
+                <div>
+                  <h3 className="text-lg font-black font-heading flex items-center gap-2">
+                    <i className="fa-solid fa-users text-techla-500 text-xl" />
+                    <span>Registered Customers & Accounts ({usersList.length})</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    View customer profiles registered via Google OAuth or Email Sign-Up with their order history and contact details.
+                  </p>
+                </div>
+                <button
+                  onClick={fetchUsers}
+                  disabled={loadingUsers}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 text-xs font-bold transition-all flex items-center gap-2 self-start sm:self-auto"
+                >
+                  <i className={`fa-solid fa-rotate ${loadingUsers ? 'animate-spin' : ''}`} />
+                  <span>Refresh List</span>
+                </button>
+              </div>
+
+              {loadingUsers ? (
+                <div className="py-16 text-center text-slate-400">
+                  <i className="fa-solid fa-circle-notch fa-spin text-3xl mb-3 text-techla-500" />
+                  <p className="text-xs font-bold">Loading registered customer accounts...</p>
+                </div>
+              ) : usersList.length === 0 ? (
+                <div className="py-16 text-center text-slate-400">
+                  <i className="fa-solid fa-user-slash text-4xl mb-3 text-slate-300 dark:text-slate-600" />
+                  <p className="text-sm font-bold">No registered customer accounts found yet.</p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto mt-4">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 dark:bg-white/5 border-b border-slate-200 dark:border-white/10 text-slate-500 font-bold uppercase tracking-wider">
+                      <tr>
+                        <th className="p-3">Customer / User</th>
+                        <th className="p-3">Email Address</th>
+                        <th className="p-3">Phone</th>
+                        <th className="p-3">Sign-in Method</th>
+                        <th className="p-3">Role</th>
+                        <th className="p-3">Orders</th>
+                        <th className="p-3">Registered Date</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                      {usersList.map((u) => {
+                        const isGoogle = !!u.googleId || (u.avatar && u.avatar.includes('googleusercontent.com'));
+                        return (
+                          <tr key={u.id} className="hover:bg-slate-50/50 dark:hover:bg-white/[0.02] transition-colors">
+                            <td className="p-3">
+                              <div className="flex items-center gap-3">
+                                {u.avatar ? (
+                                  <img
+                                    src={u.avatar}
+                                    alt={u.name || u.email}
+                                    className="w-9 h-9 rounded-xl object-cover ring-2 ring-techla-500/20"
+                                    referrerPolicy="no-referrer"
+                                  />
+                                ) : (
+                                  <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-techla-600 to-cyan-500 text-white flex items-center justify-center font-black text-sm uppercase shadow-sm">
+                                    {(u.name || u.email || 'U')[0]}
+                                  </div>
+                                )}
+                                <div>
+                                  <p className="font-bold text-slate-900 dark:text-white">
+                                    {u.name || 'Unnamed Customer'}
+                                  </p>
+                                  <p className="text-[10px] text-slate-400">ID: #{u.id}</p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="p-3 font-semibold text-slate-600 dark:text-slate-300">
+                              {u.email}
+                            </td>
+                            <td className="p-3 text-slate-500">
+                              {u.phone || <span className="text-slate-400 italic">Not provided</span>}
+                            </td>
+                            <td className="p-3">
+                              {isGoogle ? (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                                  <i className="fa-brands fa-google text-xs" />
+                                  Google Account
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-white/10">
+                                  <i className="fa-solid fa-envelope text-xs" />
+                                  Email & Password
+                                </span>
+                              )}
+                            </td>
+                            <td className="p-3">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                                  u.role === 'ADMIN'
+                                    ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20'
+                                    : 'bg-slate-100 dark:bg-white/5 text-slate-500'
+                                }`}
+                              >
+                                {u.role}
+                              </span>
+                            </td>
+                            <td className="p-3">
+                              <span className="font-tech font-bold text-slate-900 dark:text-white px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10">
+                                {u._count?.orders ?? 0} orders
+                              </span>
+                            </td>
+                            <td className="p-3 text-slate-400 text-[11px] whitespace-nowrap">
+                              {new Date(u.createdAt).toLocaleDateString('en-US', {
+                                year: 'numeric',
+                                month: 'short',
+                                day: 'numeric',
+                              })}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         )}
 
