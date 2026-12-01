@@ -45,7 +45,7 @@ export function CartProvider({ children }) {
       qty: qtyToAdd,
     });
 
-    if (openDrawer) {
+    if (openDrawer === true) {
       setIsCartOpen(true);
     }
   };

@@ -589,7 +589,7 @@ export default function HardwareStore({
                           <div className="grid grid-cols-2 gap-1 sm:gap-2">
                             <button
                               onClick={() => {
-                                addToCart(item, 1, false);
+                                addToCart(item, false);
                               }}
                               disabled={!item.inStock}
                               className={`py-1.5 sm:py-2 px-1 rounded-lg sm:rounded-xl text-white font-bold text-[10px] sm:text-xs flex items-center justify-center gap-1 shadow transition-all ${
