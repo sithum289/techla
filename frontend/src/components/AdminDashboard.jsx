@@ -224,7 +224,7 @@ export default function AdminDashboard() {
 
   const fetchOrders = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/orders', {
+      const res = await fetch(`${API_BASE_URL}/orders`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
@@ -240,7 +240,7 @@ export default function AdminDashboard() {
 
   const fetchProducts = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/products');
+      const res = await fetch(`${API_BASE_URL}/products`);
       if (res.ok) {
         const data = await res.json();
         setProducts(data);
@@ -252,7 +252,7 @@ export default function AdminDashboard() {
 
   const fetchSettings = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/settings');
+      const res = await fetch(`${API_BASE_URL}/settings`);
       if (res.ok) {
         const data = await res.json();
         if (data) setSiteSettings(data);
@@ -264,7 +264,7 @@ export default function AdminDashboard() {
 
   const handleUpdateStatus = async (orderId, newStatus) => {
     try {
-      const res = await fetch(`http://localhost:5000/api/orders/${orderId}/status`, {
+      const res = await fetch(`${API_BASE_URL}/orders/${orderId}/status`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -280,7 +280,7 @@ export default function AdminDashboard() {
 
   const handleToggleStock = async (id) => {
     try {
-      const res = await fetch(`http://localhost:5000/api/products/${id}/toggle-stock`, {
+      const res = await fetch(`${API_BASE_URL}/products/${id}/toggle-stock`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -327,8 +327,8 @@ export default function AdminDashboard() {
       };
 
       const url = editingProduct
-        ? `http://localhost:5000/api/products/${editingProduct.id}`
-        : 'http://localhost:5000/api/products';
+        ? `${API_BASE_URL}/products/${editingProduct.id}`
+        : `${API_BASE_URL}/products`;
       const method = editingProduct ? 'PUT' : 'POST';
 
       const res = await fetch(url, {
@@ -377,7 +377,7 @@ export default function AdminDashboard() {
   const handleDeleteProduct = async (id) => {
     if (!window.confirm('Delete this product from store?')) return;
     try {
-      const res = await fetch(`http://localhost:5000/api/products/${id}`, {
+      const res = await fetch(`${API_BASE_URL}/products/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -393,7 +393,7 @@ export default function AdminDashboard() {
     setSettingsLoading(true);
     setSettingsMsg('');
     try {
-      const res = await fetch('http://localhost:5000/api/settings', {
+      const res = await fetch(`${API_BASE_URL}/settings`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -424,7 +424,7 @@ export default function AdminDashboard() {
     }
     setPasswordLoading(true);
     try {
-      const res = await fetch('http://localhost:5000/api/auth/change-password', {
+      const res = await fetch(`${API_BASE_URL}/auth/change-password`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1527,8 +1527,8 @@ export default function AdminDashboard() {
                       }
                       try {
                         const url = editingCategory
-                          ? `http://localhost:5000/api/categories/${editingCategory.id}`
-                          : 'http://localhost:5000/api/categories';
+                          ? `${API_BASE_URL}/categories/${editingCategory.id}`
+                          : `${API_BASE_URL}/categories`;
                         const method = editingCategory ? 'PUT' : 'POST';
 
                         const res = await fetch(url, {
@@ -1620,7 +1620,7 @@ export default function AdminDashboard() {
                           onClick={async () => {
                             if (!window.confirm(`Delete category "${cat.name}" and all its accessories?`)) return;
                             try {
-                              const res = await fetch(`http://localhost:5000/api/categories/${cat.id}`, {
+                              const res = await fetch(`${API_BASE_URL}/categories/${cat.id}`, {
                                 method: 'DELETE',
                                 headers: { Authorization: `Bearer ${token}` },
                               });

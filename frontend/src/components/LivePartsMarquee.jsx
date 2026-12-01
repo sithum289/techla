@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import ProductDetailModal from './ProductDetailModal';
+import { API_BASE_URL } from '../constants/api';
 
 export default function LivePartsMarquee() {
   const [products, setProducts] = useState([]);
   const [selectedProduct, setSelectedProduct] = useState(null);
 
   useEffect(() => {
-    fetch('http://localhost:5000/api/products')
+    fetch(`${API_BASE_URL}/products`)
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         if (data && data.length > 0) {

@@ -5,6 +5,7 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { STORE_CATEGORIES, SENSE_CATEGORIES } from '../constants/categories';
+import { API_BASE_URL } from '../constants/api';
 
 export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }) {
   const navigate = useNavigate();
@@ -21,7 +22,7 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
   const { user, logout, isAdmin, setIsAuthModalOpen } = useAuth();
 
   React.useEffect(() => {
-    fetch('http://localhost:5000/api/settings')
+    fetch(`${API_BASE_URL}/settings`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data && data.hotlinePhone) setHotline(data.hotlinePhone);
@@ -30,7 +31,7 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
       .catch(() => {});
 
     // Fetch live categories from API
-    fetch('http://localhost:5000/api/categories')
+    fetch(`${API_BASE_URL}/categories`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
