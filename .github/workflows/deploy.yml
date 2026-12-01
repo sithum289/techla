@@ -52,13 +52,13 @@ jobs:
       - name: ⚙️ Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: 📦 Install Backend Dependencies & Generate Prisma
         working-directory: backend
         run: |
           npm install
-          npx prisma generate
+          npx prisma generate --config prisma7.config.ts
 
       - name: 🚀 Sync Backend Files to Subdomain
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
