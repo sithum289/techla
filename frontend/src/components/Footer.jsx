@@ -1,7 +1,32 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import TechlaLogo from './TechlaLogo';
+import { API_BASE_URL } from '../constants/api';
 
 export default function Footer() {
+  const navigate = useNavigate();
+  const [whatsappNum, setWhatsappNum] = useState('94771234567');
+
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/settings`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.whatsappNumber) {
+          setWhatsappNum(data.whatsappNumber.replace(/[^0-9]/g, ''));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const scrollToHomeSection = (sectionId) => (e) => {
+    e.preventDefault();
+    navigate('/');
+    setTimeout(() => {
+      const el = document.getElementById(sectionId);
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }, 120);
+  };
+
   return (
     <footer className="bg-slate-950 dark:bg-[#03060d] border-t border-slate-800 dark:border-white/10 py-16 text-slate-400 text-xs transition-colors">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -9,14 +34,14 @@ export default function Footer() {
           
           {/* Brand Info */}
           <div className="lg:col-span-2 space-y-4">
-            <div className="flex items-center gap-2.5">
+            <Link to="/" className="flex items-center gap-2.5 w-fit">
               <div className="w-10 h-10 rounded-lg bg-techla-500/20 border border-techla-500/40 flex items-center justify-center p-1 text-cyanGlow">
                 <TechlaLogo className="w-full h-full" />
               </div>
               <span className="font-heading font-black text-xl text-white">
                 TECH<span className="text-cyanGlow">LA</span> <span className="text-xs font-normal text-slate-400">(PVT) LTD</span>
               </span>
-            </div>
+            </Link>
             <p className="text-slate-400 text-xs leading-relaxed max-w-sm">
               TECHLA (Pvt) Ltd is Sri Lanka's premier emerging technology enterprise, providing end-to-end IT services, enterprise networking, CCTV surveillance, and high-performance custom computer solutions.
             </p>
@@ -40,24 +65,44 @@ export default function Footer() {
           <div className="space-y-3">
             <h4 className="font-heading text-sm font-bold text-white uppercase tracking-wider font-tech">Digital & IT Services</h4>
             <ul className="space-y-2 text-xs text-slate-400">
-              <li><a href="#solutions-banner" className="hover:text-cyanGlow transition-colors">Web Page & Website Development</a></li>
-              <li><a href="#solutions-banner" className="hover:text-cyanGlow transition-colors">Custom POS & Inventory Software</a></li>
-              <li><a href="#solutions-banner" className="hover:text-cyanGlow transition-colors">Mobile App Development (Android/iOS)</a></li>
-              <li><a href="#solutions-banner" className="hover:text-cyanGlow transition-colors">Photo & Video Editing Production</a></li>
-              <li><a href="#solutions-banner" className="hover:text-cyanGlow transition-colors">Social Media Marketing & Meta Ads</a></li>
-              <li><a href="#solutions-banner" className="hover:text-cyanGlow transition-colors">CCTV Security & Smart Setup</a></li>
+              <li><Link to="/it-solutions" className="hover:text-cyanGlow transition-colors">Web Page & Website Development</Link></li>
+              <li><Link to="/it-solutions" className="hover:text-cyanGlow transition-colors">Custom POS & Inventory Software</Link></li>
+              <li><Link to="/it-solutions" className="hover:text-cyanGlow transition-colors">Mobile App Development (Android/iOS)</Link></li>
+              <li><Link to="/it-solutions" className="hover:text-cyanGlow transition-colors">Photo & Video Editing Production</Link></li>
+              <li><Link to="/it-solutions" className="hover:text-cyanGlow transition-colors">Social Media Marketing & Meta Ads</Link></li>
+              <li><Link to="/it-solutions" className="hover:text-cyanGlow transition-colors">CCTV Security & Smart Setup</Link></li>
             </ul>
           </div>
 
-          {/* Hardware */}
+          {/* Smart Devices */}
           <div className="space-y-3">
-            <h4 className="font-heading text-sm font-bold text-white uppercase tracking-wider font-tech">Hardware Hub</h4>
+            <h4 className="font-heading text-sm font-bold text-white uppercase tracking-wider font-tech">Smart Devices</h4>
             <ul className="space-y-2">
-              <li><a href="#pc-builder" className="hover:text-cyanGlow transition-colors">Custom PC Builder</a></li>
-              <li><a href="#hardware" className="hover:text-cyanGlow transition-colors">Graphics Cards (RTX 40 Series)</a></li>
-              <li><a href="#hardware" className="hover:text-cyanGlow transition-colors">Intel & Ryzen Processors</a></li>
-              <li><a href="#hardware" className="hover:text-cyanGlow transition-colors">DDR5 RAM & Gen4 NVMe</a></li>
-              <li><a href="#showroom" className="hover:text-cyanGlow transition-colors">Flagship Showroom</a></li>
+              <li>
+                <Link to="/catalog/smart-devices?sub=Laptops+%26+Computers" className="hover:text-cyanGlow transition-colors">
+                  Laptops
+                </Link>
+              </li>
+              <li>
+                <Link to="/catalog/smart-devices?sub=Mobile+Phones" className="hover:text-cyanGlow transition-colors">
+                  Mobile Phones
+                </Link>
+              </li>
+              <li>
+                <Link to="/catalog/smart-devices?sub=Computer+Hardware+%26+Parts" className="hover:text-cyanGlow transition-colors">
+                  Computers
+                </Link>
+              </li>
+              <li>
+                <Link to="/catalog/smart-devices?sub=Smart+TVs+%26+Audio" className="hover:text-cyanGlow transition-colors">
+                  Smart TV
+                </Link>
+              </li>
+              <li>
+                <Link to="/catalog/smart-devices" className="hover:text-cyanGlow transition-colors">
+                  All Smart Devices
+                </Link>
+              </li>
             </ul>
           </div>
 
@@ -65,11 +110,11 @@ export default function Footer() {
           <div className="space-y-3">
             <h4 className="font-heading text-sm font-bold text-white uppercase tracking-wider font-tech">Quick Support</h4>
             <ul className="space-y-2">
-              <li><a href="#about" className="hover:text-cyanGlow transition-colors">About Us</a></li>
-              <li><a href="#contact" className="hover:text-cyanGlow transition-colors">Request a Quote</a></li>
-              <li><a href="https://wa.me/94771234567" target="_blank" rel="noopener noreferrer" className="hover:text-cyanGlow transition-colors">Emergency WhatsApp</a></li>
-              <li><a href="#contact" className="hover:text-cyanGlow transition-colors">Warranty & RMA Policy</a></li>
-              <li><a href="#contact" className="hover:text-cyanGlow transition-colors">Corporate AMC Inquiries</a></li>
+              <li><a href="#about" onClick={scrollToHomeSection('about')} className="hover:text-cyanGlow transition-colors">About Us</a></li>
+              <li><a href="#contact" onClick={scrollToHomeSection('contact')} className="hover:text-cyanGlow transition-colors">Request a Quote</a></li>
+              <li><a href={`https://wa.me/${whatsappNum}`} target="_blank" rel="noopener noreferrer" className="hover:text-cyanGlow transition-colors">Emergency WhatsApp</a></li>
+              <li><a href="#contact" onClick={scrollToHomeSection('contact')} className="hover:text-cyanGlow transition-colors">Warranty & RMA Policy</a></li>
+              <li><a href="#contact" onClick={scrollToHomeSection('contact')} className="hover:text-cyanGlow transition-colors">Corporate AMC Inquiries</a></li>
             </ul>
           </div>
 

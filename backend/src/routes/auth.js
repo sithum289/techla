@@ -12,4 +12,3 @@ router.get('/me', verifyToken, authController.getMe);
 router.get('/users', verifyToken, authController.getAllUsers);
 
 module.exports = router;
-m

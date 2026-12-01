@@ -232,9 +232,179 @@ const DEFAULT_CATEGORIES = [
 /**
  * Public: Get all active categories with their columns & accessories
  */
+// Default 3 Storefront Navigation Cards & their Subcategories
+const DEFAULT_STORE_CARDS = [
+  {
+    slug: 'card-smart-devices',
+    name: 'Smart Devices',
+    icon: 'fa-mobile-screen-button',
+    order: 1,
+    columns: [
+      {
+        title: 'SUBCATEGORIES',
+        items: [
+          'Mobile Phones',
+          'Laptops & Computers',
+          'Smart TVs & Audio',
+          'Computer Hardware & Parts',
+          'Smart Boards',
+          'Tablets & iPads',
+          'Projectors & Displays',
+          'Gaming Consoles',
+        ],
+      },
+    ],
+  },
+  {
+    slug: 'card-smart-accessories',
+    name: 'Smart Accessories',
+    icon: 'fa-headphones-simple',
+    order: 2,
+    columns: [
+      {
+        title: 'SUBCATEGORIES',
+        items: [
+          'Accessories & Gadgets',
+          'Chargers & Power Banks',
+          'Earbuds & Headphones',
+          'Keyboards, Mice & Peripherals',
+          'CCTV & Security Systems',
+          'Networking & Routers',
+          'Cables, Hubs & Adapters',
+          'Smartwatches & Wearables',
+        ],
+      },
+    ],
+  },
+  {
+    slug: 'card-home-appliances',
+    name: 'Home Appliances',
+    icon: 'fa-blender',
+    order: 3,
+    columns: [
+      {
+        title: 'SUBCATEGORIES',
+        items: [
+          'Refrigerators & Freezers',
+          'Washing Machines',
+          'Kitchen Appliances',
+          'Air Conditioners & Fans',
+          'Home Care & Cleaning',
+          'Solar & Power Backup',
+          'Water Purifiers & Dispensers',
+          'Irons & Garment Care',
+        ],
+      },
+    ],
+  },
+];
+
+const formatStoreCard = (record) => {
+  const cols = Array.isArray(record.columns) ? record.columns : [];
+  const subcategories = cols.flatMap((c) => (Array.isArray(c.items) ? c.items : []));
+  return {
+    id: record.id,
+    slug: record.slug,
+    cardKey: record.slug.replace(/^card-/, ''),
+    name: record.name,
+    icon: record.icon,
+    order: record.order,
+    subcategories,
+  };
+};
+
+/**
+ * Public: Get the 3 Storefront Cards (Smart Devices, Smart Accessories, Home Appliances) with dynamic subcategories
+ */
+exports.getStoreCards = async (req, res) => {
+  try {
+    let cards = await prisma.category.findMany({
+      where: {
+        slug: { startsWith: 'card-' },
+      },
+      orderBy: { order: 'asc' },
+    });
+
+    // Auto-seed any missing storefront cards
+    const existingSlugs = new Set(cards.map((c) => c.slug));
+    let seededAny = false;
+    for (const def of DEFAULT_STORE_CARDS) {
+      if (!existingSlugs.has(def.slug)) {
+        await prisma.category.create({ data: def });
+        seededAny = true;
+      }
+    }
+
+    if (seededAny) {
+      cards = await prisma.category.findMany({
+        where: {
+          slug: { startsWith: 'card-' },
+        },
+        orderBy: { order: 'asc' },
+      });
+    }
+
+    res.json(cards.map(formatStoreCard));
+  } catch (error) {
+    console.error('Fetch store cards error:', error);
+    res.status(500).json({ error: 'Failed to fetch storefront cards' });
+  }
+};
+
+/**
+ * Admin: Update subcategories of a Storefront Card (smart-devices, smart-accessories, home-appliances)
+ */
+exports.updateStoreCard = async (req, res) => {
+  try {
+    const { cardKey } = req.params;
+    const { subcategories, name, icon } = req.body;
+    const slug = cardKey.startsWith('card-') ? cardKey : `card-${cardKey}`;
+
+    if (!Array.isArray(subcategories)) {
+      return res.status(400).json({ error: 'subcategories must be an array of strings' });
+    }
+
+    // Deduplicate & trim subcategory names
+    const cleanedItems = Array.from(
+      new Set(subcategories.map((s) => String(s).trim()).filter(Boolean))
+    );
+
+    const def = DEFAULT_STORE_CARDS.find((d) => d.slug === slug);
+
+    const updated = await prisma.category.upsert({
+      where: { slug },
+      update: {
+        ...(name && { name }),
+        ...(icon && { icon }),
+        columns: [{ title: 'SUBCATEGORIES', items: cleanedItems }],
+      },
+      create: {
+        slug,
+        name: name || def?.name || cardKey,
+        icon: icon || def?.icon || 'fa-layer-group',
+        order: def?.order || 99,
+        columns: [{ title: 'SUBCATEGORIES', items: cleanedItems }],
+      },
+    });
+
+    res.json(formatStoreCard(updated));
+  } catch (error) {
+    console.error('Update store card error:', error);
+    res.status(500).json({ error: 'Failed to update storefront card subcategories' });
+  }
+};
+
+/**
+ * Public: Get all active categories with their columns & accessories
+ */
 exports.getAllCategories = async (req, res) => {
   try {
     let categories = await prisma.category.findMany({
+      where: {
+        NOT: {
+          slug: { startsWith: 'card-' },
+        },
+      },
       orderBy: { order: 'asc' },
     });
 
@@ -246,6 +416,11 @@ exports.getAllCategories = async (req, res) => {
         });
       }
       categories = await prisma.category.findMany({
+        where: {
+          NOT: {
+            slug: { startsWith: 'card-' },
+          },
+        },
         orderBy: { order: 'asc' },
       });
     }

@@ -31,9 +31,6 @@ export default function CustomSourcingSection() {
             <h2 className="font-heading text-2xl sm:text-4xl font-extrabold leading-tight">
               Looking for a Specific Computer Part or CCTV System?
             </h2>
-            <p className="text-slate-300 text-xs sm:text-sm leading-relaxed">
-              Since we operate on a direct buying & selling model with all major Sri Lankan authorized distributors, we can source virtually <strong>any GPU, CPU, motherboard, RAM, or CCTV camera kit</strong> for you at the most competitive price within 24 hours.
-            </p>
 
             <div className="flex flex-wrap gap-4 pt-2 text-xs text-slate-300">
               <span className="flex items-center gap-1.5">
@@ -60,7 +57,7 @@ export default function CustomSourcingSection() {
 
               <div>
                 <label className="text-[11px] text-slate-300 block mb-1">
-                  Part Name / Model / CCTV Specs *
+                  Part Name / Model
                 </label>
                 <input
                   type="text"

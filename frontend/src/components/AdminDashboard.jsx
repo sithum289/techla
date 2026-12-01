@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { STORE_CATEGORIES } from '../constants/categories';
+import { DEFAULT_STORE_CARDS, productBelongsToCard } from '../constants/storeCards';
+import { API_BASE_URL } from '../constants/api';
 import QuotationModal from './QuotationModal';
 import { compressAndOptimizeImage } from '../utils/imageOptimizer';
 
@@ -13,6 +15,9 @@ export default function AdminDashboard() {
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [categoriesList, setCategoriesList] = useState([]);
+  const [storeCards, setStoreCards] = useState(DEFAULT_STORE_CARDS);
+  const [cardNewSubInputs, setCardNewSubInputs] = useState({});
+  const [savingCardKey, setSavingCardKey] = useState(null);
   const [usersList, setUsersList] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -85,7 +90,7 @@ export default function AdminDashboard() {
 
   const initialForm = {
     title: '',
-    category: STORE_CATEGORIES[0].id,
+    category: 'Mobile Phones',
     brand: '',
     price: '',
     originalPrice: '',
@@ -114,14 +119,84 @@ export default function AdminDashboard() {
       fetchProducts();
       fetchSettings();
       fetchCategories();
+      fetchStoreCards();
       fetchUsers();
     }
   }, [token, isAdmin]);
 
+  const fetchStoreCards = async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/categories/store-cards`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          setStoreCards(data);
+        }
+      }
+    } catch (err) {
+      console.error('Failed to fetch store cards:', err);
+    }
+  };
+
+  const handleSaveStoreCardSubcategories = async (cardKey, nextSubcategories) => {
+    setSavingCardKey(cardKey);
+    try {
+      const res = await fetch(`${API_BASE_URL}/categories/store-cards/${cardKey}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ subcategories: nextSubcategories }),
+      });
+      if (res.ok) {
+        const updatedCard = await res.json();
+        setStoreCards((prev) =>
+          prev.map((c) => (c.cardKey === cardKey ? updatedCard : c))
+        );
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        alert(errData.error || 'Failed to update card subcategories');
+      }
+    } catch (err) {
+      console.error('Update store card error:', err);
+      alert('Network error while saving subcategory');
+    } finally {
+      setSavingCardKey(null);
+    }
+  };
+
+  const handleAddCardSubcategory = async (cardKey) => {
+    const rawVal = (cardNewSubInputs[cardKey] || '').trim();
+    if (!rawVal) return;
+
+    const targetCard = storeCards.find((c) => c.cardKey === cardKey);
+    if (!targetCard) return;
+
+    const existing = targetCard.subcategories || [];
+    if (existing.some((s) => s.toLowerCase() === rawVal.toLowerCase())) {
+      alert(`"${rawVal}" already exists under ${targetCard.name}`);
+      return;
+    }
+
+    const nextSubcategories = [...existing, rawVal];
+    setCardNewSubInputs((prev) => ({ ...prev, [cardKey]: '' }));
+    await handleSaveStoreCardSubcategories(cardKey, nextSubcategories);
+  };
+
+  const handleRemoveCardSubcategory = async (cardKey, subName) => {
+    const targetCard = storeCards.find((c) => c.cardKey === cardKey);
+    if (!targetCard) return;
+    if (!window.confirm(`Remove "${subName}" from ${targetCard.name}?`)) return;
+
+    const nextSubcategories = (targetCard.subcategories || []).filter((s) => s !== subName);
+    await handleSaveStoreCardSubcategories(cardKey, nextSubcategories);
+  };
+
   const fetchUsers = async () => {
     setLoadingUsers(true);
     try {
-      const res = await fetch('http://localhost:5000/api/auth/users', {
+      const res = await fetch(`${API_BASE_URL}/auth/users`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
@@ -137,7 +212,7 @@ export default function AdminDashboard() {
 
   const fetchCategories = async () => {
     try {
-      const res = await fetch('http://localhost:5000/api/categories');
+      const res = await fetch(`${API_BASE_URL}/categories`);
       if (res.ok) {
         const data = await res.json();
         setCategoriesList(data);
@@ -375,7 +450,15 @@ export default function AdminDashboard() {
 
   const filteredProducts = selectedCategoryFilter === 'All'
     ? products
-    : products.filter((p) => p.category === selectedCategoryFilter);
+    : (() => {
+        const matchedCard = storeCards.find((c) => c.name === selectedCategoryFilter);
+        if (matchedCard) {
+          return products.filter((p) => productBelongsToCard(p.category, matchedCard));
+        }
+        return products.filter(
+          (p) => (p.category || '').toLowerCase() === selectedCategoryFilter.toLowerCase()
+        );
+      })();
 
   if (authLoading || loading) {
     return (
@@ -576,18 +659,31 @@ export default function AdminDashboard() {
               >
                 All ({products.length})
               </button>
-              {STORE_CATEGORIES.map((c) => (
+              {storeCards.map((card) => (
                 <button
-                  key={c.id}
-                  onClick={() => setSelectedCategoryFilter(c.id)}
+                  key={card.cardKey}
+                  onClick={() => setSelectedCategoryFilter(card.name)}
                   className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                    selectedCategoryFilter === c.id
+                    selectedCategoryFilter === card.name
                       ? 'bg-techla-600 text-white shadow-sm'
+                      : 'bg-techla-50 dark:bg-techla-500/10 text-techla-700 dark:text-cyan-300 border border-techla-200 dark:border-techla-500/30'
+                  }`}
+                >
+                  <i className={`fa-solid ${card.icon} text-[10px]`} />
+                  <span>{card.name}</span>
+                </button>
+              ))}
+              {storeCards.flatMap((card) => card.subcategories || []).map((sub) => (
+                <button
+                  key={sub}
+                  onClick={() => setSelectedCategoryFilter(sub)}
+                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                    selectedCategoryFilter === sub
+                      ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
                       : 'bg-white dark:bg-white/5 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-white/10'
                   }`}
                 >
-                  <i className={`fa-solid ${c.icon} text-[10px]`} />
-                  <span>{c.shortName || c.name}</span>
+                  <span>{sub}</span>
                 </button>
               ))}
             </div>
@@ -636,17 +732,26 @@ export default function AdminDashboard() {
                     <select
                       value={formData.category}
                       onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                      className="w-full px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 font-semibold"
+                      className="w-full px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#0d1b38] border border-slate-200 dark:border-white/10 font-semibold text-slate-900 dark:text-white"
                     >
-                      {/* Dynamic categories from DB + standard list */}
-                      {categoriesList.length > 0 ? (
-                        categoriesList.map((c) => (
-                          <option key={c.id} value={c.name}>{c.name}</option>
-                        ))
-                      ) : (
-                        STORE_CATEGORIES.map((c) => (
-                          <option key={c.id} value={c.name}>{c.name}</option>
-                        ))
+                      {storeCards.map((card) => (
+                        <optgroup key={card.cardKey} label={`── ${card.name} ──`}>
+                          <option value={card.name}>{card.name} (General)</option>
+                          {(card.subcategories || []).map((sub) => (
+                            <option key={`${card.cardKey}-${sub}`} value={sub}>
+                              {sub}
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                      {categoriesList.length > 0 && (
+                        <optgroup label="── Other Departments ──">
+                          {categoriesList.map((c) => (
+                            <option key={c.id} value={c.name}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </optgroup>
                       )}
                     </select>
                   </div>
@@ -1059,6 +1164,128 @@ export default function AdminDashboard() {
         {/* ==================== TAB 2: CATEGORIES & ACCESSORIES MANAGER ==================== */}
         {activeTab === 'categories' && (
           <div className="space-y-6 animate-in fade-in">
+            {/* MAIN 3 STOREFRONT CARDS SUBCATEGORY MANAGER */}
+            <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#071126] border-2 border-techla-500/30 shadow-lg space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-white/10">
+                <div>
+                  <h3 className="font-heading font-black text-base sm:text-lg text-slate-900 dark:text-white flex items-center gap-2">
+                    <i className="fa-solid fa-grid-2 text-techla-500" />
+                    <span>Home Page 3 Store Cards — Subcategory Manager</span>
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Add or remove subcategories inside <strong>Smart Devices</strong>, <strong>Smart Accessories</strong>, and <strong>Home Appliances</strong> (e.g. add <code>Smart Boards</code> under Smart Devices). Changes sync live to the Add Product dropdown & customer store!
+                  </p>
+                </div>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 self-start sm:self-auto shrink-0">
+                  Live Store Synced
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                {storeCards.map((card) => {
+                  const accentClass =
+                    card.cardKey === 'smart-devices'
+                      ? 'from-blue-600 to-cyan-500'
+                      : card.cardKey === 'smart-accessories'
+                      ? 'from-violet-600 to-indigo-500'
+                      : 'from-emerald-600 to-teal-500';
+                  const isSaving = savingCardKey === card.cardKey;
+                  const subs = card.subcategories || [];
+
+                  return (
+                    <div
+                      key={card.cardKey}
+                      className="rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 p-4 flex flex-col justify-between space-y-4"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${accentClass} text-white flex items-center justify-center shadow`}>
+                              <i className={`fa-solid ${card.icon} text-sm`} />
+                            </div>
+                            <div>
+                              <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
+                                {card.name}
+                              </h4>
+                              <span className="text-[10px] font-bold text-slate-400">
+                                {subs.length} Subcategories
+                              </span>
+                            </div>
+                          </div>
+                          {isSaving && (
+                            <i className="fa-solid fa-circle-notch fa-spin text-techla-500 text-xs" />
+                          )}
+                        </div>
+
+                        {/* Add New Subcategory Input */}
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            placeholder={
+                              card.cardKey === 'smart-devices'
+                                ? 'e.g. Smart Boards, Drones...'
+                                : card.cardKey === 'smart-accessories'
+                                ? 'e.g. USB Hubs, Stylus Pens...'
+                                : 'e.g. Dishwashers, Rice Cookers...'
+                            }
+                            value={cardNewSubInputs[card.cardKey] || ''}
+                            onChange={(e) =>
+                              setCardNewSubInputs((prev) => ({
+                                ...prev,
+                                [card.cardKey]: e.target.value,
+                              }))
+                            }
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddCardSubcategory(card.cardKey);
+                              }
+                            }}
+                            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-techla-500"
+                          />
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            onClick={() => handleAddCardSubcategory(card.cardKey)}
+                            className={`px-3 py-2 rounded-xl bg-gradient-to-r ${accentClass} text-white font-bold text-xs shadow-sm active:scale-95 transition-all shrink-0 disabled:opacity-50`}
+                          >
+                            + Add
+                          </button>
+                        </div>
+
+                        {/* Current Subcategory Pills */}
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {subs.length === 0 ? (
+                            <span className="text-[11px] text-slate-400 italic">
+                              No subcategories yet. Add one above.
+                            </span>
+                          ) : (
+                            subs.map((sub) => (
+                              <span
+                                key={sub}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 text-[11px] font-bold text-slate-700 dark:text-slate-200 shadow-sm"
+                              >
+                                <span>{sub}</span>
+                                <button
+                                  type="button"
+                                  disabled={isSaving}
+                                  onClick={() => handleRemoveCardSubcategory(card.cardKey, sub)}
+                                  className="text-slate-400 hover:text-rose-500 transition-colors"
+                                  title={`Remove ${sub}`}
+                                >
+                                  <i className="fa-solid fa-xmark text-[10px]" />
+                                </button>
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Header / Add Category Action */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm">
               <div>

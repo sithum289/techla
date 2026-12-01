@@ -3,10 +3,11 @@ import TechlaLogo from './TechlaLogo';
 import { useTheme } from '../context/ThemeContext';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { STORE_CATEGORIES, SENSE_CATEGORIES } from '../constants/categories';
 
 export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }) {
+  const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [megaMenuOpen, setMegaMenuOpen] = useState(false);
   const [categories, setCategories] = useState(SENSE_CATEGORIES);
@@ -54,6 +55,16 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
     setMobileMenuOpen(false);
     const storeEl = document.getElementById('store');
     if (storeEl) storeEl.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const handleRequestItemClick = (e) => {
+    e.preventDefault();
+    setMobileMenuOpen(false);
+    navigate('/');
+    setTimeout(() => {
+      const el = document.getElementById('custom-order');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+    }, 100);
   };
 
   return (
@@ -113,12 +124,9 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
                 <span className="font-heading font-black text-lg sm:text-2xl tracking-wider text-slate-900 dark:text-white">
                   TECH<span className="text-techla-600 dark:text-cyan-400">LA</span>
                 </span>
-                <span className="hidden sm:inline-block text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-techla-50 dark:bg-techla-500/20 text-techla-700 dark:text-cyan-300 border border-techla-200 dark:border-techla-400/30">
-                  ELECTRONICS & APPLIANCES
-                </span>
               </div>
-              <span className="text-[8px] sm:text-[10px] uppercase font-tech tracking-wider text-slate-500 dark:text-slate-400">
-                Appliances • Phones • PC • CCTV
+              <span className="hidden sm:inline-block text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-techla-50 dark:bg-techla-500/20 text-techla-700 dark:text-cyan-300 border border-techla-200 dark:border-techla-400/30">
+                YOUR TECHNICAL PARTNER
               </span>
             </div>
           </Link>
@@ -230,15 +238,26 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
         {/* Right Navigation Links & Actions */}
         <div className="flex items-center gap-2 sm:gap-4 shrink-0">
           <nav className="hidden xl:flex items-center gap-5 text-xs font-bold uppercase tracking-wider">
-            <a href="#store" className="text-slate-700 dark:text-slate-200 hover:text-techla-600 dark:hover:text-cyan-400 transition-colors">
+            <Link
+              to="/catalog"
+              onClick={() => onSelectCategory && onSelectCategory('all', false)}
+              className="text-slate-700 dark:text-slate-200 hover:text-techla-600 dark:hover:text-cyan-400 transition-colors"
+            >
               Catalog
-            </a>
-            <a href="#custom-order" className="text-techla-600 dark:text-cyan-400 hover:text-techla-700 dark:hover:text-cyan-300 flex items-center gap-1.5">
+            </Link>
+            <a
+              href="#custom-order"
+              onClick={handleRequestItemClick}
+              className="text-techla-600 dark:text-cyan-400 hover:text-techla-700 dark:hover:text-cyan-300 flex items-center gap-1.5"
+            >
               <i className="fa-solid fa-magnifying-glass-dollar text-xs" /> Request Item
             </a>
-            <a href="#solutions-banner" className="text-slate-700 dark:text-slate-200 hover:text-techla-600 dark:hover:text-cyan-400 transition-colors">
-              Services
-            </a>
+            <Link
+              to="/it-solutions"
+              className="text-slate-700 dark:text-slate-200 hover:text-techla-600 dark:hover:text-cyan-400 transition-colors"
+            >
+              IT Solutions
+            </Link>
           </nav>
 
           {/* Search Icon Trigger Button (Click to Open / Close Search Bar) */}
@@ -268,9 +287,9 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
             )}
           </button>
 
-          {/* Auth Button */}
+          {/* Auth Button (Desktop Navbar Only - Mobile uses Hamburger Drawer) */}
           {user ? (
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="hidden lg:flex items-center gap-1.5 sm:gap-2">
               {isAdmin ? (
                 <Link
                   to="/admin"
@@ -288,7 +307,7 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
                 title={user.name || user.email}
               >
                 {user.avatar ? (
-                  <img src={user.avatar} alt="User" className="w-full h-full object-cover rounded-xl" />
+                  <img src={user.avatar} alt="User" className="w-full h-full object-cover rounded-xl" referrerPolicy="no-referrer" />
                 ) : (
                   (user.name || user.email || 'U').charAt(0).toUpperCase()
                 )}
@@ -305,11 +324,11 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
           ) : (
             <button
               onClick={() => setIsAuthModalOpen(true)}
-              className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-white font-bold text-xs flex items-center gap-1.5 transition-all active:scale-95"
+              className="hidden lg:flex px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-white font-bold text-xs items-center gap-1.5 transition-all active:scale-95"
               title="Sign In / Register"
             >
               <i className="fa-solid fa-user text-techla-500 text-xs" />
-              <span className="text-[11px] sm:text-xs">Sign In</span>
+              <span className="text-xs">Sign In</span>
             </button>
           )}
 
@@ -383,23 +402,33 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
       {mobileMenuOpen && (
         <div className="lg:hidden bg-white dark:bg-slate-950 border-b border-slate-200 dark:border-techla-500/30 px-6 py-4 space-y-3 text-sm max-h-[80vh] overflow-y-auto">
           {user ? (
-            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <i className="fa-solid fa-user-circle text-techla-500 text-lg" />
-                <div>
-                  <div className="text-xs font-bold text-slate-900 dark:text-white">
-                    {user.name || user.email}
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-techla-600 to-cyan-500 text-white font-black text-sm flex items-center justify-center shadow-md shadow-techla-500/20 uppercase shrink-0 overflow-hidden">
+                  {user.avatar ? (
+                    <img src={user.avatar} alt={user.name || 'User'} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                  ) : (
+                    (user.name || user.email || 'U').charAt(0).toUpperCase()
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                    {user.name || user.email?.split('@')[0]}
                   </div>
-                  <div className="text-[10px] text-slate-400">
-                    Role: {user.role || 'USER'}
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {user.email}
                   </div>
                 </div>
               </div>
               <button
-                onClick={logout}
-                className="px-2.5 py-1 rounded-xl bg-rose-500/10 text-rose-500 font-bold text-xs"
+                onClick={() => {
+                  logout();
+                  setMobileMenuOpen(false);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500 hover:text-white text-rose-500 font-bold text-xs shrink-0 transition-colors flex items-center gap-1.5"
               >
-                Logout
+                <i className="fa-solid fa-right-from-bracket text-[11px]" />
+                <span>Logout</span>
               </button>
             </div>
           ) : (
@@ -488,10 +517,17 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
             })}
           </div>
 
-          <div className="border-t border-slate-200 dark:border-white/10 pt-3">
+          <div className="border-t border-slate-200 dark:border-white/10 pt-3 space-y-1">
+            <Link
+              to="/it-solutions"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block py-2 font-bold text-amber-600 dark:text-amber-400"
+            >
+              💻 IT Solutions & Digital Services
+            </Link>
             <a
               href="#custom-order"
-              onClick={() => setMobileMenuOpen(false)}
+              onClick={handleRequestItemClick}
               className="block py-2 font-bold text-techla-600 dark:text-cyan-400"
             >
               🔍 Request Any Part / Appliance

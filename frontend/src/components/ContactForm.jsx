@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { API_BASE_URL } from '../constants/api';
 
 export default function ContactForm() {
   const [formData, setFormData] = useState({
@@ -10,6 +11,28 @@ export default function ContactForm() {
     message: ''
   });
   const [submitted, setSubmitted] = useState(false);
+  const [siteSettings, setSiteSettings] = useState({
+    hotlinePhone: '+94 77 123 4567',
+    whatsappNumber: '94771234567',
+    storeEmail: 'sales@techla.lk',
+    showroomAddress: 'TECHLA (PVT) LTD, Colombo, Sri Lanka',
+  });
+
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/settings`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) {
+          setSiteSettings((prev) => ({
+            hotlinePhone: data.hotlinePhone || prev.hotlinePhone,
+            whatsappNumber: (data.whatsappNumber || prev.whatsappNumber).replace(/[^0-9]/g, ''),
+            storeEmail: data.storeEmail || prev.storeEmail,
+            showroomAddress: data.showroomAddress || prev.showroomAddress,
+          }));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -24,7 +47,7 @@ export default function ContactForm() {
       `*Details:* ${encodeURIComponent(formData.message || 'Requesting quotation and consultation')}`;
 
     setTimeout(() => {
-      window.open(`https://wa.me/94771234567?text=${fullMsg}`, '_blank');
+      window.open(`https://wa.me/${siteSettings.whatsappNumber}?text=${fullMsg}`, '_blank');
     }, 600);
   };
 
@@ -56,7 +79,7 @@ export default function ContactForm() {
                 </div>
                 <div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 font-tech">HEAD OFFICE & SHOWROOM</p>
-                  <p className="text-sm font-semibold text-slate-900 dark:text-white">TECHLA (PVT) LTD, Galle Rd, Colombo 03</p>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-white">{siteSettings.showroomAddress}</p>
                 </div>
               </div>
 
@@ -66,7 +89,12 @@ export default function ContactForm() {
                 </div>
                 <div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 font-tech">DIRECT HOTLINE</p>
-                  <p className="text-sm font-semibold text-slate-900 dark:text-white">+94 77 123 4567 / +94 11 234 5678</p>
+                  <a
+                    href={`tel:${siteSettings.hotlinePhone.replace(/[^0-9+]/g, '')}`}
+                    className="text-sm font-semibold text-slate-900 dark:text-white hover:text-techla-600 dark:hover:text-cyanGlow transition-colors"
+                  >
+                    {siteSettings.hotlinePhone}
+                  </a>
                 </div>
               </div>
 
@@ -76,7 +104,12 @@ export default function ContactForm() {
                 </div>
                 <div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 font-tech">OFFICIAL EMAIL</p>
-                  <p className="text-sm font-semibold text-slate-900 dark:text-white">info@techla.lk / sales@techla.lk</p>
+                  <a
+                    href={`mailto:${siteSettings.storeEmail}`}
+                    className="text-sm font-semibold text-slate-900 dark:text-white hover:text-techla-600 dark:hover:text-cyanGlow transition-colors"
+                  >
+                    {siteSettings.storeEmail}
+                  </a>
                 </div>
               </div>
             </div>
@@ -91,7 +124,7 @@ export default function ContactForm() {
                 </div>
               </div>
               <a
-                href="https://wa.me/94771234567"
+                href={`https://wa.me/${siteSettings.whatsappNumber}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs hover:bg-emerald-400 transition-colors shadow-sm"

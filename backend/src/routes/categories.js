@@ -3,7 +3,13 @@ const router = express.Router();
 const categoryController = require('../controllers/categoryController');
 const { requireAdmin } = require('../middleware/auth');
 
-// Public Category Routes
+// Public Storefront 3-Card Subcategory Routes
+router.get('/store-cards', categoryController.getStoreCards);
+
+// Admin Storefront 3-Card Subcategory Route
+router.put('/store-cards/:cardKey', requireAdmin, categoryController.updateStoreCard);
+
+// Public Category Routes (Navbar Mega Menu)
 router.get('/', categoryController.getAllCategories);
 
 // Admin Category Routes

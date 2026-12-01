@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 
 export default function ShopHero() {
   const requestQuoteWhatsApp = () => {
@@ -7,10 +8,10 @@ export default function ShopHero() {
   };
 
   return (
-    <section className="pt-20 sm:pt-28 pb-4 sm:pb-6 relative overflow-hidden bg-slate-900 dark:bg-[#050813] transition-colors">
+    <section className="pt-0 pb-2 sm:pb-6 relative overflow-hidden bg-slate-900 dark:bg-[#050813] transition-colors">
       
       {/* Full Screen Edge-to-Edge Container */}
-      <div className="w-full relative overflow-hidden bg-gradient-to-br from-slate-950 via-[#07132e] to-blue-950 border-b border-techla-500/25 py-6 sm:py-16 lg:py-20 px-4 sm:px-8 lg:px-16 text-white shadow-2xl">
+      <div className="w-full relative overflow-hidden bg-gradient-to-br from-slate-950 via-[#07132e] to-blue-950 border-b border-techla-500/25 py-8 sm:py-16 lg:py-20 px-4 sm:px-8 lg:px-16 text-white shadow-2xl">
         
         {/* Ambient Glowing Blobs */}
         <div className="absolute top-0 right-10 w-[500px] h-[500px] bg-techla-500/20 rounded-full blur-[120px] pointer-events-none" />
@@ -20,7 +21,7 @@ export default function ShopHero() {
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center relative z-10">
           
           {/* Left Hero Details */}
-          <div className="lg:col-span-7 space-y-3 sm:space-y-6">
+          <div className="lg:col-span-7 space-y-3.5 sm:space-y-6">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-[10px] sm:text-xs font-bold tracking-widest uppercase backdrop-blur-md">
               <i className="fa-solid fa-store text-xs" /> Authorized Retail & Sourcing Partner • Sri Lanka
             </div>
@@ -32,7 +33,7 @@ export default function ShopHero() {
               </span>
             </h1>
 
-            <p className="text-slate-300 text-xs sm:text-base max-w-2xl leading-relaxed hidden sm:block">
+            <p className="text-slate-300 text-xs sm:text-base max-w-2xl leading-relaxed">
               From Refrigerators, Washing Machines & Smart 4K TVs to Mobile Phones, Laptops and Custom PC & CCTV Systems. TECHLA connects you directly with authorized agent distributors at verified wholesale & retail prices with official barcode warranty.
             </p>
 
@@ -64,18 +65,18 @@ export default function ShopHero() {
             </div>
 
             {/* CTA Buttons */}
-            <div className="flex flex-row items-center gap-2 sm:gap-4 pt-1 sm:pt-2">
-              <a
-                href="#store"
-                className="flex-1 sm:flex-initial text-center justify-center px-4 sm:px-7 py-3 sm:py-4 rounded-xl bg-gradient-to-r from-techla-500 to-cyan-500 hover:from-techla-600 hover:to-cyan-600 text-white font-bold text-xs uppercase tracking-wider shadow-lg shadow-techla-500/30 flex items-center gap-2 transition-all transform active:scale-95"
+            <div className="flex flex-row items-center gap-2.5 sm:gap-4 pt-1 sm:pt-2">
+              <Link
+                to="/catalog"
+                className="flex-1 sm:flex-initial text-center justify-center px-3 sm:px-7 py-3 sm:py-4 rounded-xl bg-gradient-to-r from-techla-500 to-cyan-500 hover:from-techla-600 hover:to-cyan-600 text-white font-bold text-[11px] sm:text-xs uppercase tracking-wider shadow-lg shadow-techla-500/30 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap transition-all transform active:scale-95"
               >
                 <i className="fa-solid fa-boxes-stacked text-xs" />
                 <span>Store Catalog</span>
-              </a>
+              </Link>
 
               <button
                 onClick={requestQuoteWhatsApp}
-                className="flex-1 sm:flex-initial text-center justify-center px-4 sm:px-7 py-3 sm:py-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs uppercase tracking-wider shadow-lg shadow-emerald-500/30 flex items-center gap-2 transition-all active:scale-95"
+                className="flex-1 sm:flex-initial text-center justify-center px-3 sm:px-7 py-3 sm:py-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-[11px] sm:text-xs uppercase tracking-wider shadow-lg shadow-emerald-500/30 flex items-center gap-1.5 sm:gap-2 whitespace-nowrap transition-all active:scale-95"
               >
                 <i className="fa-brands fa-whatsapp text-sm" />
                 <span>WhatsApp Price</span>

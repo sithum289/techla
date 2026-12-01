@@ -3,10 +3,17 @@ import { useCart } from '../context/CartContext';
 import ProductDetailModal from './ProductDetailModal';
 import QuotationModal from './QuotationModal';
 import { STORE_CATEGORIES } from '../constants/categories';
+import { DEFAULT_STORE_CARDS, findStoreCard, productBelongsToCard } from '../constants/storeCards';
 import { API_BASE_URL } from '../constants/api';
 import { FALLBACK_PRODUCTS } from '../constants/fallbackProducts';
 
-export default function HardwareStore({ activeCategory, setActiveCategory, searchQuery }) {
+export default function HardwareStore({
+  activeCategory,
+  setActiveCategory,
+  searchQuery,
+  storeCards,
+  activeCard,
+}) {
   const { addToCart, checkoutWhatsApp, setIsCartOpen } = useCart();
   const [dbProducts, setDbProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -86,12 +93,19 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
       if (activeCategory && activeCategory !== 'all' && activeCategory.toLowerCase() !== 'all store products') {
         const itemCat = (item.category || '').toLowerCase();
         const activeCat = activeCategory.toLowerCase();
+        const cardsList = Array.isArray(storeCards) && storeCards.length > 0 ? storeCards : DEFAULT_STORE_CARDS;
+        const matchedStoreCard = findStoreCard(cardsList, activeCategory);
         
         let matchesCategory = itemCat === activeCat;
 
-        // Smart Alias and Subcategory Matching:
-        // E.g., 'Mobile Phones' or 'Apple iPhone Series' matches 'MOBILE & GADGETS'
-        if (!matchesCategory) {
+        // First: Dynamic Storefront Card matching (Smart Devices / Smart Accessories / Home Appliances)
+        // Automatically includes EVERY subcategory Admin added to that card (e.g. Smart Boards)!
+        if (!matchesCategory && matchedStoreCard) {
+          matchesCategory = productBelongsToCard(item.category, matchedStoreCard);
+        }
+
+        // Smart Alias and Subcategory Matching
+        if (!matchesCategory && !matchedStoreCard) {
           if (activeCat.includes('mobile') || activeCat.includes('gadget') || activeCat.includes('phone') || activeCat.includes('smartphones')) {
             matchesCategory = itemCat.includes('mobile') || itemCat.includes('phone') || itemCat.includes('gadget');
           } else if (activeCat.includes('laptop') || activeCat.includes('notebook')) {
@@ -105,7 +119,7 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
           } else if (activeCat.includes('network') || activeCat.includes('security') || activeCat.includes('cctv')) {
             matchesCategory = itemCat.includes('network') || itemCat.includes('security') || itemCat.includes('cctv');
           } else {
-            // General substring match
+            // General substring match (covers custom Admin subcategories like Smart Boards, Projectors, etc.)
             matchesCategory = itemCat.includes(activeCat) || activeCat.includes(itemCat);
           }
         }
@@ -145,9 +159,14 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
     }
 
     return result;
-  }, [dbProducts, activeCategory, searchQuery, selectedBrands, inStockOnly, maxPrice, sortBy]);
+  }, [dbProducts, activeCategory, searchQuery, selectedBrands, inStockOnly, maxPrice, sortBy, storeCards]);
 
   const activeCategoryObj = STORE_CATEGORIES.find((c) => c.id === activeCategory);
+  const activeCategoryTitle = activeCategoryObj
+    ? activeCategoryObj.name
+    : activeCategory && activeCategory !== 'all'
+    ? activeCategory
+    : 'All Store Products';
 
   return (
     <section id="store" className="py-10 bg-slate-50 dark:bg-[#050813] transition-colors">
@@ -162,12 +181,23 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
               <span>Catalog</span>
               <span>/</span>
               <span className="font-bold text-techla-600 dark:text-cyan-400">
-                {activeCategoryObj ? activeCategoryObj.name : 'All Products'}
+                {activeCategoryTitle}
               </span>
             </div>
-            <h2 className="font-heading text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
-              {activeCategoryObj ? activeCategoryObj.name : 'Official Store & Electronics Catalog'}
-            </h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="font-heading text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
+                {activeCategory && activeCategory !== 'all' ? activeCategoryTitle : 'Official Store & Electronics Catalog'}
+              </h2>
+              {activeCategory && activeCategory !== 'all' && (
+                <button
+                  onClick={() => setActiveCategory && setActiveCategory('all')}
+                  className="px-2.5 py-1 rounded-lg bg-slate-200 dark:bg-white/10 hover:bg-techla-600 hover:text-white text-slate-700 dark:text-slate-200 text-[11px] font-bold transition-colors flex items-center gap-1"
+                >
+                  <i className="fa-solid fa-xmark text-[10px]" />
+                  <span>Show All</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Sort Controls & Mobile Filter Trigger */}
@@ -286,45 +316,66 @@ export default function HardwareStore({ activeCategory, setActiveCategory, searc
                 )}
               </div>
 
-              {/* 1. Category Tree */}
+              {/* 1. Category Tree (Dynamic based on active Store Card or All Cards) */}
               <div>
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                  Department / Category
+                  {activeCard ? `${activeCard.name} Subcategories` : 'Department / Category'}
                 </label>
-                <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
-                  <button
-                    onClick={() => setActiveCategory && setActiveCategory('all')}
-                    className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between transition-colors ${
-                      activeCategory === 'all' || activeCategory.toLowerCase() === 'all store products'
-                        ? 'bg-techla-500 text-white font-bold'
-                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
-                    }`}
-                  >
-                    <span>All Products</span>
-                    <span className="text-[10px] opacity-75">{dbProducts.length}</span>
-                  </button>
+                <div className="space-y-1 max-h-60 overflow-y-auto pr-1">
+                  {(() => {
+                    const cardsList = Array.isArray(storeCards) && storeCards.length > 0 ? storeCards : DEFAULT_STORE_CARDS;
+                    const sidebarSubs = activeCard
+                      ? activeCard.subcategories || []
+                      : Array.from(new Set(cardsList.flatMap((c) => c.subcategories || [])));
 
-                  {STORE_CATEGORIES.filter((c) => c.id !== 'all').map((c) => {
-                    const count = dbProducts.filter((p) => {
-                      const itemCat = (p.category || '').toLowerCase();
-                      const targetCat = c.id.toLowerCase();
-                      return itemCat === targetCat || itemCat.includes(targetCat) || targetCat.includes(itemCat);
-                    }).length;
+                    const allTargetValue = activeCard ? activeCard.name : 'all';
+                    const allTargetLabel = activeCard ? `All ${activeCard.name}` : 'All Products';
+                    const allTargetCount = activeCard
+                      ? dbProducts.filter((p) => productBelongsToCard(p.category, activeCard)).length
+                      : dbProducts.length;
+                    const isAllActive = activeCard
+                      ? (activeCategory || '').toLowerCase() === activeCard.name.toLowerCase()
+                      : activeCategory === 'all' || (activeCategory || '').toLowerCase() === 'all store products';
+
                     return (
-                      <button
-                        key={c.id}
-                        onClick={() => setActiveCategory && setActiveCategory(c.id)}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between transition-colors ${
-                          activeCategory === c.id
-                            ? 'bg-techla-500 text-white font-bold'
-                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
-                        }`}
-                      >
-                        <span className="truncate">{c.name}</span>
-                        <span className="text-[10px] opacity-75">{count}</span>
-                      </button>
+                      <>
+                        <button
+                          onClick={() => setActiveCategory && setActiveCategory(allTargetValue)}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between transition-colors ${
+                            isAllActive
+                              ? 'bg-techla-500 text-white font-bold'
+                              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
+                          }`}
+                        >
+                          <span>{allTargetLabel}</span>
+                          <span className="text-[10px] opacity-75">{allTargetCount}</span>
+                        </button>
+
+                        {sidebarSubs.map((subName) => {
+                          const count = dbProducts.filter((p) => {
+                            const itemCat = (p.category || '').toLowerCase();
+                            const targetCat = subName.toLowerCase();
+                            return itemCat === targetCat || itemCat.includes(targetCat) || targetCat.includes(itemCat);
+                          }).length;
+                          const isSubActive = (activeCategory || '').toLowerCase() === subName.toLowerCase();
+                          return (
+                            <button
+                              key={subName}
+                              onClick={() => setActiveCategory && setActiveCategory(subName)}
+                              className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between transition-colors ${
+                                isSubActive
+                                  ? 'bg-techla-500 text-white font-bold'
+                                  : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5'
+                              }`}
+                            >
+                              <span className="truncate">{subName}</span>
+                              <span className="text-[10px] opacity-75">{count}</span>
+                            </button>
+                          );
+                        })}
+                      </>
                     );
-                  })}
+                  })()}
                 </div>
               </div>
 

@@ -65,48 +65,6 @@ export default function AboutPvtLtd() {
               </div>
             </div>
           </div>
-
-          <div className="lg:col-span-6">
-            <div className="relative rounded-3xl bg-white dark:bg-gradient-to-br dark:from-[#0c1630] dark:to-[#060c1d] border border-slate-200 dark:border-techla-500/30 p-8 shadow-xl dark:shadow-2xl transition-colors">
-              <div className="text-center space-y-4 mb-8">
-                <div className="w-16 h-16 mx-auto rounded-2xl bg-techla-500/10 dark:bg-techla-500/20 border border-techla-500/30 dark:border-techla-400/40 flex items-center justify-center text-techla-600 dark:text-cyanGlow text-3xl shadow-lg dark:shadow-[0_0_20px_rgba(0,114,255,0.4)]">
-                  <i className="fa-solid fa-shield-cat" />
-                </div>
-                <h3 className="font-heading text-2xl font-bold text-slate-900 dark:text-white">TECHLA Corporate Pledge</h3>
-                <p className="text-xs text-slate-600 dark:text-slate-300 max-w-md mx-auto">
-                  We do not cut corners. Every PC build passes 24 hours of OCCT stress testing and thermal benchmarks before customer handover.
-                </p>
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-200/80 dark:border-white/5 text-xs">
-                  <span className="text-slate-700 dark:text-slate-300 font-medium">
-                    <i className="fa-solid fa-check text-techla-500 mr-2" /> Thermal Paste Application
-                  </span>
-                  <span className="text-techla-600 dark:text-cyanGlow font-tech font-bold">Kryonaut Extreme</span>
-                </div>
-                <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-200/80 dark:border-white/5 text-xs">
-                  <span className="text-slate-700 dark:text-slate-300 font-medium">
-                    <i className="fa-solid fa-check text-techla-500 mr-2" /> Cable Management
-                  </span>
-                  <span className="text-techla-600 dark:text-cyanGlow font-tech font-bold">Stealth Channel Tied</span>
-                </div>
-                <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-200/80 dark:border-white/5 text-xs">
-                  <span className="text-slate-700 dark:text-slate-300 font-medium">
-                    <i className="fa-solid fa-check text-techla-500 mr-2" /> BIOS & Firmware
-                  </span>
-                  <span className="text-techla-600 dark:text-cyanGlow font-tech font-bold">Updated & Tuned</span>
-                </div>
-                <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.02] border border-slate-200/80 dark:border-white/5 text-xs">
-                  <span className="text-slate-700 dark:text-slate-300 font-medium">
-                    <i className="fa-solid fa-check text-techla-500 mr-2" /> Memory Profile
-                  </span>
-                  <span className="text-techla-600 dark:text-cyanGlow font-tech font-bold">XMP / EXPO Enabled</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
         </div>
       </div>
     </section>
