@@ -60,6 +60,9 @@ jobs:
           npm install
           npx prisma generate --config prisma7.config.ts
 
+      - name: ⏳ Brief Pause for cPanel FTP Socket Reset
+        run: sleep 10
+
       - name: 🚀 Sync Backend Files to Subdomain
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
@@ -68,7 +71,7 @@ jobs:
           password: ${{ secrets.FTP_BACKEND_PASSWORD }}
           port: 21
           protocol: ftp
-          timeout: 120000
+          timeout: 300000
           local-dir: backend/
           server-dir: ./
           dangerous-clean-slate: false
@@ -76,3 +79,9 @@ jobs:
             **/.git*
             **/.git*/**
             **/node_modules/**
+            **/.agents/**
+            **/.claude/**
+            **/.windsurf/**
+            **/skills-lock.json
+            **/package-lock.json
+            **/*.log
