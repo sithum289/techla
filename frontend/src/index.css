@@ -26,6 +26,16 @@ html {
   background: #0072ff;
 }
 
+/* Hide scrollbars cleanly where .scrollbar-none is used */
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
 /* Glassmorphism helpers */
 .glass-panel {
   background: rgba(13, 21, 39, 0.75);

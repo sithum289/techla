@@ -59,6 +59,8 @@ exports.createProduct = async (req, res) => {
       description,
       condition,
       featured,
+      itemCode,
+      specs,
     } = req.body;
 
     if (!title || !category || price === undefined) {
@@ -78,6 +80,12 @@ exports.createProduct = async (req, res) => {
       calculatedDiscount = Math.round(((Number(originalPrice) - Number(price)) / Number(originalPrice)) * 100);
     }
 
+    // Merge internal Admin Item Code / SKU inside specs JSON (no schema migration required)
+    const baseSpecs = specs && typeof specs === 'object' ? { ...specs } : {};
+    if (itemCode !== undefined && String(itemCode).trim()) {
+      baseSpecs.itemCode = String(itemCode).trim();
+    }
+
     const product = await prisma.product.create({
       data: {
         title,
@@ -91,6 +99,7 @@ exports.createProduct = async (req, res) => {
         image: coverImage,
         brand: brand || '',
         description: description || '',
+        specs: Object.keys(baseSpecs).length > 0 ? baseSpecs : undefined,
         condition: condition || 'Brand New',
         featured: Boolean(featured),
       },
@@ -123,6 +132,8 @@ exports.updateProduct = async (req, res) => {
       description,
       condition,
       featured,
+      itemCode,
+      specs,
     } = req.body;
 
     let imagesArr = Array.isArray(images) ? images : undefined;
@@ -131,6 +142,24 @@ exports.updateProduct = async (req, res) => {
     let calculatedDiscount = discount !== undefined ? Number(discount) : undefined;
     if (originalPrice && Number(originalPrice) > Number(price)) {
       calculatedDiscount = Math.round(((Number(originalPrice) - Number(price)) / Number(originalPrice)) * 100);
+    }
+
+    let nextSpecs = undefined;
+    if (itemCode !== undefined || specs !== undefined) {
+      const existing = await prisma.product.findUnique({ where: { id }, select: { specs: true } });
+      const merged = {
+        ...(existing?.specs && typeof existing.specs === 'object' ? existing.specs : {}),
+        ...(specs && typeof specs === 'object' ? specs : {}),
+      };
+      if (itemCode !== undefined) {
+        const trimmed = String(itemCode).trim();
+        if (trimmed) {
+          merged.itemCode = trimmed;
+        } else {
+          delete merged.itemCode;
+        }
+      }
+      nextSpecs = merged;
     }
 
     const product = await prisma.product.update({
@@ -147,6 +176,7 @@ exports.updateProduct = async (req, res) => {
         image: coverImage,
         brand,
         description,
+        specs: nextSpecs,
         condition,
         featured,
       },

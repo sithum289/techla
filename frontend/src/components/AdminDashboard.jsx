@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { STORE_CATEGORIES } from '../constants/categories';
-import { DEFAULT_STORE_CARDS, productBelongsToCard } from '../constants/storeCards';
+import { DEFAULT_STORE_CARDS, productBelongsToCard, findCardForSubcategory } from '../constants/storeCards';
 import { API_BASE_URL } from '../constants/api';
 import QuotationModal from './QuotationModal';
 import { compressAndOptimizeImage } from '../utils/imageOptimizer';
@@ -18,6 +18,9 @@ export default function AdminDashboard() {
   const [storeCards, setStoreCards] = useState(DEFAULT_STORE_CARDS);
   const [cardNewSubInputs, setCardNewSubInputs] = useState({});
   const [savingCardKey, setSavingCardKey] = useState(null);
+  const [selectedFormCardKey, setSelectedFormCardKey] = useState('smart-devices');
+  const [selectedFilterCardKey, setSelectedFilterCardKey] = useState('all');
+  const [adminSearchQuery, setAdminSearchQuery] = useState('');
   const [usersList, setUsersList] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -90,6 +93,7 @@ export default function AdminDashboard() {
 
   const initialForm = {
     title: '',
+    itemCode: '',
     category: 'Mobile Phones',
     brand: '',
     price: '',
@@ -312,6 +316,7 @@ export default function AdminDashboard() {
 
       const payload = {
         title: formData.title,
+        itemCode: formData.itemCode ? formData.itemCode.trim() : '',
         category: formData.category,
         brand: formData.brand,
         price: Number(formData.price),
@@ -353,9 +358,14 @@ export default function AdminDashboard() {
 
   const handleEditClick = (p) => {
     setEditingProduct(p);
+    const matchedCard = findCardForSubcategory(storeCards, p.category);
+    if (matchedCard) {
+      setSelectedFormCardKey(matchedCard.cardKey);
+    }
     const existingImages = Array.isArray(p.images) ? p.images : [];
     setFormData({
       title: p.title,
+      itemCode: p.specs?.itemCode || '',
       category: p.category,
       brand: p.brand || '',
       price: p.price,
@@ -448,17 +458,36 @@ export default function AdminDashboard() {
     }
   };
 
-  const filteredProducts = selectedCategoryFilter === 'All'
-    ? products
-    : (() => {
-        const matchedCard = storeCards.find((c) => c.name === selectedCategoryFilter);
-        if (matchedCard) {
-          return products.filter((p) => productBelongsToCard(p.category, matchedCard));
-        }
-        return products.filter(
-          (p) => (p.category || '').toLowerCase() === selectedCategoryFilter.toLowerCase()
+  const filteredProducts = (() => {
+    const q = adminSearchQuery.trim().toLowerCase();
+    // If Admin typed a search query or item code, search across ALL products first
+    if (q) {
+      return products.filter((p) => {
+        const code = (p.specs?.itemCode || '').toLowerCase();
+        const title = (p.title || '').toLowerCase();
+        const brand = (p.brand || '').toLowerCase();
+        const cat = (p.category || '').toLowerCase();
+        const desc = (p.description || '').toLowerCase();
+        return (
+          code.includes(q) ||
+          title.includes(q) ||
+          brand.includes(q) ||
+          cat.includes(q) ||
+          desc.includes(q)
         );
-      })();
+      });
+    }
+
+    if (selectedCategoryFilter === 'All') return products;
+
+    const matchedCard = storeCards.find((c) => c.name === selectedCategoryFilter);
+    if (matchedCard) {
+      return products.filter((p) => productBelongsToCard(p.category, matchedCard));
+    }
+    return products.filter(
+      (p) => (p.category || '').toLowerCase() === selectedCategoryFilter.toLowerCase()
+    );
+  })();
 
   if (authLoading || loading) {
     return (
@@ -633,7 +662,12 @@ export default function AdminDashboard() {
             <button
               onClick={() => {
                 setEditingProduct(null);
-                setFormData(initialForm);
+                const firstCard = storeCards[0];
+                setSelectedFormCardKey(firstCard?.cardKey || 'smart-devices');
+                setFormData({
+                  ...initialForm,
+                  category: firstCard?.subcategories?.[0] || initialForm.category,
+                });
                 setShowAddProduct(!showAddProduct);
               }}
               className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-techla-600 to-blue-600 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-techla-500/25 active:scale-95 transition-all"
@@ -647,45 +681,114 @@ export default function AdminDashboard() {
         {/* ==================== TAB 1: PRODUCTS ==================== */}
         {activeTab === 'products' && (
           <div className="space-y-5">
-            {/* Category Filter Pills */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none text-xs">
-              <button
-                onClick={() => setSelectedCategoryFilter('All')}
-                className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap transition-all ${
-                  selectedCategoryFilter === 'All'
-                    ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                    : 'bg-white dark:bg-white/5 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-white/10'
-                }`}
-              >
-                All ({products.length})
-              </button>
-              {storeCards.map((card) => (
+            {/* Admin Live Search Bar (Search by Internal Item Code / SKU, Name, Brand, or Category) */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+              <div className="relative flex-1">
+                <i className="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-techla-500 text-xs pointer-events-none" />
+                <input
+                  type="text"
+                  value={adminSearchQuery}
+                  onChange={(e) => setAdminSearchQuery(e.target.value)}
+                  placeholder="Search by Admin Item Code / SKU (e.g. SD-001), Product Name, Brand or Category..."
+                  className="w-full pl-9 pr-20 py-2.5 rounded-2xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 text-xs font-semibold text-slate-900 dark:text-white placeholder:text-slate-400 shadow-sm focus:outline-none focus:border-techla-500"
+                />
+                {adminSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setAdminSearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-rose-500 hover:text-white text-slate-500 dark:text-slate-300 text-[10px] font-bold transition-colors flex items-center gap-1"
+                  >
+                    <i className="fa-solid fa-xmark" />
+                    <span>Clear</span>
+                  </button>
+                )}
+              </div>
+              {adminSearchQuery && (
+                <div className="px-3.5 py-2 rounded-2xl bg-techla-50 dark:bg-techla-500/15 border border-techla-200 dark:border-techla-500/30 text-techla-700 dark:text-cyan-300 text-xs font-bold whitespace-nowrap flex items-center gap-1.5">
+                  <i className="fa-solid fa-barcode text-xs" />
+                  <span>{filteredProducts.length} match{filteredProducts.length === 1 ? '' : 'es'} found</span>
+                </div>
+              )}
+            </div>
+
+            {/* 2-Level Hierarchical Category Filter Bar */}
+            <div className="space-y-2 text-xs">
+              {/* Level 1: Main Store Cards */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
                 <button
-                  key={card.cardKey}
-                  onClick={() => setSelectedCategoryFilter(card.name)}
-                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                    selectedCategoryFilter === card.name
-                      ? 'bg-techla-600 text-white shadow-sm'
-                      : 'bg-techla-50 dark:bg-techla-500/10 text-techla-700 dark:text-cyan-300 border border-techla-200 dark:border-techla-500/30'
-                  }`}
-                >
-                  <i className={`fa-solid ${card.icon} text-[10px]`} />
-                  <span>{card.name}</span>
-                </button>
-              ))}
-              {storeCards.flatMap((card) => card.subcategories || []).map((sub) => (
-                <button
-                  key={sub}
-                  onClick={() => setSelectedCategoryFilter(sub)}
-                  className={`px-3 py-1.5 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
-                    selectedCategoryFilter === sub
+                  onClick={() => {
+                    setSelectedFilterCardKey('all');
+                    setSelectedCategoryFilter('All');
+                  }}
+                  className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all ${
+                    selectedFilterCardKey === 'all'
                       ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
                       : 'bg-white dark:bg-white/5 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-white/10'
                   }`}
                 >
-                  <span>{sub}</span>
+                  All ({products.length})
                 </button>
-              ))}
+                {storeCards.map((card) => {
+                  const cardCount = products.filter((p) => productBelongsToCard(p.category, card)).length;
+                  const isCardActive = selectedFilterCardKey === card.cardKey;
+                  return (
+                    <button
+                      key={card.cardKey}
+                      onClick={() => {
+                        setSelectedFilterCardKey(card.cardKey);
+                        setSelectedCategoryFilter(card.name);
+                      }}
+                      className={`px-3.5 py-2 rounded-xl font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                        isCardActive
+                          ? 'bg-techla-600 text-white shadow-md shadow-techla-500/20'
+                          : 'bg-white dark:bg-white/5 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:border-techla-500/40'
+                      }`}
+                    >
+                      <i className={`fa-solid ${card.icon} text-[11px]`} />
+                      <span>{card.name}</span>
+                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${isCardActive ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-500'}`}>
+                        {cardCount}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Level 2: Subcategories of the selected Main Store Card */}
+              {selectedFilterCardKey !== 'all' && (() => {
+                const activeFilterCard = storeCards.find((c) => c.cardKey === selectedFilterCardKey);
+                if (!activeFilterCard) return null;
+                return (
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 pl-1 scrollbar-none animate-in fade-in duration-150">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 shrink-0 mr-1">
+                      ↳ {activeFilterCard.name}:
+                    </span>
+                    <button
+                      onClick={() => setSelectedCategoryFilter(activeFilterCard.name)}
+                      className={`px-2.5 py-1 rounded-lg font-bold whitespace-nowrap transition-all text-[11px] ${
+                        selectedCategoryFilter === activeFilterCard.name
+                          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                          : 'bg-white dark:bg-white/5 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-white/10'
+                      }`}
+                    >
+                      All {activeFilterCard.name}
+                    </button>
+                    {(activeFilterCard.subcategories || []).map((sub) => (
+                      <button
+                        key={sub}
+                        onClick={() => setSelectedCategoryFilter(sub)}
+                        className={`px-2.5 py-1 rounded-lg font-bold whitespace-nowrap transition-all text-[11px] ${
+                          selectedCategoryFilter === sub
+                            ? 'bg-techla-600 text-white shadow-sm'
+                            : 'bg-white dark:bg-white/5 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-white/10 hover:border-techla-500/40'
+                        }`}
+                      >
+                        {sub}
+                      </button>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Add / Edit Form */}
@@ -704,7 +807,7 @@ export default function AdminDashboard() {
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
-                  <div className="sm:col-span-2">
+                  <div>
                     <label className="block font-bold uppercase tracking-wider mb-1">Product Name / Model *</label>
                     <input
                       type="text"
@@ -713,6 +816,20 @@ export default function AdminDashboard() {
                       value={formData.title}
                       onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                       className="w-full px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-bold uppercase tracking-wider mb-1 text-indigo-600 dark:text-indigo-400 flex items-center gap-1">
+                      <i className="fa-solid fa-barcode text-[11px]" />
+                      <span>Admin Item Code / SKU (Internal Only)</span>
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. SD-PH-001, HA-RF-04 (Hidden from customers)"
+                      value={formData.itemCode}
+                      onChange={(e) => setFormData({ ...formData, itemCode: e.target.value })}
+                      className="w-full px-3.5 py-2 rounded-xl bg-indigo-50/70 dark:bg-indigo-500/10 border border-indigo-200 dark:border-indigo-500/30 font-mono font-bold text-slate-900 dark:text-white placeholder:font-sans placeholder:font-normal"
                     />
                   </div>
 
@@ -727,33 +844,102 @@ export default function AdminDashboard() {
                     />
                   </div>
 
-                  <div>
-                    <label className="block font-bold uppercase tracking-wider mb-1">Category *</label>
-                    <select
-                      value={formData.category}
-                      onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                      className="w-full px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-[#0d1b38] border border-slate-200 dark:border-white/10 font-semibold text-slate-900 dark:text-white"
-                    >
-                      {storeCards.map((card) => (
-                        <optgroup key={card.cardKey} label={`── ${card.name} ──`}>
-                          <option value={card.name}>{card.name} (General)</option>
-                          {(card.subcategories || []).map((sub) => (
-                            <option key={`${card.cardKey}-${sub}`} value={sub}>
-                              {sub}
-                            </option>
-                          ))}
-                        </optgroup>
-                      ))}
-                      {categoriesList.length > 0 && (
-                        <optgroup label="── Other Departments ──">
-                          {categoriesList.map((c) => (
-                            <option key={c.id} value={c.name}>
-                              {c.name}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                    </select>
+                  {/* 2-Step Cascading Category Hierarchy Selector */}
+                  <div className="sm:col-span-2 lg:col-span-3 p-4 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                        <i className="fa-solid fa-sitemap text-techla-500" />
+                        <span>Product Category Hierarchy *</span>
+                      </label>
+                      <span className="text-[11px] font-bold text-techla-600 dark:text-cyan-400">
+                        {storeCards.find((c) => c.cardKey === selectedFormCardKey)?.name || 'Store'} → {formData.category}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {/* Step 1: Main Store Card */}
+                      <div>
+                        <span className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">
+                          1. Select Main Card
+                        </span>
+                        <div className="grid grid-cols-3 gap-2">
+                          {storeCards.map((card) => {
+                            const isSelected = selectedFormCardKey === card.cardKey;
+                            return (
+                              <button
+                                key={card.cardKey}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedFormCardKey(card.cardKey);
+                                  const firstSub = card.subcategories?.[0] || card.name;
+                                  setFormData((prev) => ({ ...prev, category: firstSub }));
+                                }}
+                                className={`p-2.5 rounded-xl border text-center transition-all flex flex-col items-center justify-center gap-1 font-bold ${
+                                  isSelected
+                                    ? 'bg-techla-600 text-white border-techla-500 shadow-md shadow-techla-500/25'
+                                    : 'bg-white dark:bg-[#071126] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-white/10 hover:border-techla-500/50'
+                                }`}
+                              >
+                                <i className={`fa-solid ${card.icon} text-sm`} />
+                                <span className="text-[11px] leading-tight">{card.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Step 2: Subcategory inside the selected Main Card */}
+                      <div>
+                        <span className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-1.5">
+                          2. Select Subcategory ({storeCards.find((c) => c.cardKey === selectedFormCardKey)?.name})
+                        </span>
+                        {(() => {
+                          const currentCard =
+                            storeCards.find((c) => c.cardKey === selectedFormCardKey) || storeCards[0];
+                          const subs = currentCard?.subcategories || [];
+                          return (
+                            <div className="space-y-2">
+                              <select
+                                value={formData.category}
+                                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                                className="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#0d1b38] border border-slate-200 dark:border-white/10 font-bold text-slate-900 dark:text-white focus:outline-none focus:border-techla-500"
+                              >
+                                {subs.map((sub) => (
+                                  <option key={sub} value={sub}>
+                                    {sub}
+                                  </option>
+                                ))}
+                                <option value={currentCard?.name || 'Smart Devices'}>
+                                  {currentCard?.name} (General)
+                                </option>
+                                {/* Preserve existing custom category if editing an older product */}
+                                {formData.category &&
+                                  !subs.includes(formData.category) &&
+                                  formData.category !== currentCard?.name && (
+                                    <option value={formData.category}>{formData.category}</option>
+                                  )}
+                              </select>
+                              <div className="flex flex-wrap gap-1.5">
+                                {subs.map((sub) => (
+                                  <button
+                                    key={sub}
+                                    type="button"
+                                    onClick={() => setFormData({ ...formData, category: sub })}
+                                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
+                                      formData.category === sub
+                                        ? 'bg-techla-600 text-white shadow-sm'
+                                        : 'bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:border-techla-500/40'
+                                    }`}
+                                  >
+                                    {sub}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    </div>
                   </div>
 
                   <div>
@@ -1085,6 +1271,16 @@ export default function AdminDashboard() {
                             {p.inStock ? 'In Stock' : 'Sold Out'}
                           </span>
 
+                          {p.specs?.itemCode && (
+                            <span
+                              className="px-2 py-0.5 rounded text-[9px] font-mono font-black tracking-wider bg-indigo-600 text-white shadow flex items-center gap-1"
+                              title="Internal Admin Item Code (Hidden from customers)"
+                            >
+                              <i className="fa-solid fa-barcode text-[8px]" />
+                              {p.specs.itemCode}
+                            </span>
+                          )}
+
                           {p.salesCount > 0 && (
                             <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-purple-600 text-white shadow">
                               🔥 {p.salesCount} Sold
@@ -1291,7 +1487,7 @@ export default function AdminDashboard() {
               <div>
                 <h3 className="font-heading font-black text-base sm:text-lg text-slate-900 dark:text-white flex items-center gap-2">
                   <i className="fa-solid fa-folder-tree text-techla-500" />
-                  <span>Sense.lk Style Category & Accessories Manager</span>
+                  <span>Category & Accessories Manager</span>
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Create and manage main departments, 3 subcategory columns, and accessories lists in real-time.
