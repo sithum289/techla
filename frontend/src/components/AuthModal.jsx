@@ -1,6 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import {
+  isValidEmail,
+  isValidSriLankanPhone,
+  isValidName,
+  isValidPassword,
+  cleanPhone,
+} from '../utils/validators';
 
 const GOOGLE_CLIENT_ID = '996050949395-spfcg1ku7llkdcpo1favluca81tn5liu.apps.googleusercontent.com';
 
@@ -74,13 +81,38 @@ export default function AuthModal() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!isValidEmail(cleanEmail)) {
+      setError('Please enter a valid email address (e.g. name@gmail.com).');
+      return;
+    }
+
+    if (isRegister) {
+      if (!isValidName(name)) {
+        setError('Please enter your full name (at least 2 letters).');
+        return;
+      }
+      if (!isValidSriLankanPhone(phone)) {
+        setError('Please enter a valid Sri Lankan mobile number (e.g. 0771234567 or +94771234567).');
+        return;
+      }
+      if (!isValidPassword(password)) {
+        setError('Password must be at least 6 characters long.');
+        return;
+      }
+    } else if (!password) {
+      setError('Please enter your password.');
+      return;
+    }
+
     setLoading(true);
 
     try {
       if (isRegister) {
-        await register(email, password, name, phone);
+        await register(cleanEmail, password, name.trim(), cleanPhone(phone));
       } else {
-        const loggedUser = await login(email, password);
+        const loggedUser = await login(cleanEmail, password);
         if (loggedUser && loggedUser.role === 'ADMIN') {
           navigate('/admin');
         }

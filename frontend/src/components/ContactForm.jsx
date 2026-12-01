@@ -1,5 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { API_BASE_URL } from '../constants/api';
+import {
+  isValidName,
+  isValidEmail,
+  isValidSriLankanPhone,
+  cleanPhone,
+} from '../utils/validators';
 
 export default function ContactForm() {
   const [formData, setFormData] = useState({
@@ -11,6 +17,7 @@ export default function ContactForm() {
     message: ''
   });
   const [submitted, setSubmitted] = useState(false);
+  const [formError, setFormError] = useState('');
   const [siteSettings, setSiteSettings] = useState({
     hotlinePhone: '+94 77 123 4567',
     whatsappNumber: '94771234567',
@@ -36,15 +43,30 @@ export default function ContactForm() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    setFormError('');
+
+    if (!isValidName(formData.name)) {
+      setFormError('Please enter your full name (at least 2 letters).');
+      return;
+    }
+    if (!isValidEmail(formData.email)) {
+      setFormError('Please enter a valid email address (e.g. name@example.com).');
+      return;
+    }
+    if (!isValidSriLankanPhone(formData.phone)) {
+      setFormError('Please enter a valid Sri Lankan mobile/WhatsApp number (e.g. 077 123 4567).');
+      return;
+    }
+
     setSubmitted(true);
 
     const fullMsg = `*New Inquiry for TECHLA (Pvt) Ltd*%0A%0A` +
-      `*Client Name:* ${encodeURIComponent(formData.name)}%0A` +
-      `*Company:* ${encodeURIComponent(formData.company || 'Individual')}%0A` +
-      `*Mobile:* ${encodeURIComponent(formData.phone)}%0A` +
-      `*Email:* ${encodeURIComponent(formData.email)}%0A` +
+      `*Client Name:* ${encodeURIComponent(formData.name.trim())}%0A` +
+      `*Company:* ${encodeURIComponent(formData.company.trim() || 'Individual')}%0A` +
+      `*Mobile:* ${encodeURIComponent(cleanPhone(formData.phone))}%0A` +
+      `*Email:* ${encodeURIComponent(formData.email.trim())}%0A` +
       `*Required Solution:* ${encodeURIComponent(formData.service)}%0A` +
-      `*Details:* ${encodeURIComponent(formData.message || 'Requesting quotation and consultation')}`;
+      `*Details:* ${encodeURIComponent(formData.message.trim() || 'Requesting quotation and consultation')}`;
 
     setTimeout(() => {
       window.open(`https://wa.me/${siteSettings.whatsappNumber}?text=${fullMsg}`, '_blank');
@@ -141,6 +163,12 @@ export default function ContactForm() {
               <p className="text-xs text-slate-500 dark:text-slate-400 mb-6">Fill in your requirements below and our technical sales team will reply within 24 hours.</p>
 
               <form onSubmit={handleSubmit} className="space-y-4">
+                {formError && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-bold flex items-center gap-2">
+                    <i className="fa-solid fa-triangle-exclamation" />
+                    <span>{formError}</span>
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">Your Name *</label>

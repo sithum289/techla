@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { STORE_CATEGORIES } from '../constants/categories';
 import { DEFAULT_STORE_CARDS, productBelongsToCard, findCardForSubcategory } from '../constants/storeCards';
 import { API_BASE_URL } from '../constants/api';
+import { isPositiveNumber, isNonNegativeInt, isValidPassword } from '../utils/validators';
 import QuotationModal from './QuotationModal';
 import { compressAndOptimizeImage } from '../utils/imageOptimizer';
 
@@ -60,6 +61,7 @@ export default function AdminDashboard() {
   // New Product Form State
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
+  const [productFormError, setProductFormError] = useState('');
   const [compressingImage, setCompressingImage] = useState(false);
   const [compressingGallery, setCompressingGallery] = useState(false);
   const [imageCompressionInfo, setImageCompressionInfo] = useState(null);
@@ -296,6 +298,25 @@ export default function AdminDashboard() {
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
+    setProductFormError('');
+
+    if (!formData.title || formData.title.trim().length < 2) {
+      setProductFormError('Please enter a valid Product Name (at least 2 characters).');
+      return;
+    }
+    if (!isPositiveNumber(formData.price)) {
+      setProductFormError('Offer / Selling Price must be greater than LKR 0.');
+      return;
+    }
+    if (formData.originalPrice && (!isPositiveNumber(formData.originalPrice) || Number(formData.originalPrice) < Number(formData.price))) {
+      setProductFormError('Regular Price must be greater than or equal to the Offer Price.');
+      return;
+    }
+    if (!isNonNegativeInt(Number(formData.stock || 0))) {
+      setProductFormError('Stock quantity must be a whole number (0 or more).');
+      return;
+    }
+
     try {
       // Collect images from uploaded images array + textarea URLs
       const manualUrls = formData.imagesInput
@@ -348,11 +369,16 @@ export default function AdminDashboard() {
       if (res.ok) {
         setShowAddProduct(false);
         setEditingProduct(null);
+        setProductFormError('');
         setFormData(initialForm);
         fetchProducts();
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setProductFormError(errData.error || 'Failed to save product. Please check your inputs.');
       }
     } catch (err) {
       console.error(err);
+      setProductFormError('Network error while saving product.');
     }
   };
 
@@ -428,6 +454,10 @@ export default function AdminDashboard() {
   const handleChangePassword = async (e) => {
     e.preventDefault();
     setPasswordMsg({ type: '', text: '' });
+    if (!isValidPassword(newPassword)) {
+      setPasswordMsg({ type: 'error', text: 'New password must be at least 6 characters long!' });
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setPasswordMsg({ type: 'error', text: 'New password and confirm password do not match!' });
       return;
@@ -805,6 +835,13 @@ export default function AdminDashboard() {
                     {formData.category}
                   </span>
                 </div>
+
+                {productFormError && (
+                  <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-bold flex items-center gap-2">
+                    <i className="fa-solid fa-triangle-exclamation" />
+                    <span>{productFormError}</span>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 text-xs">
                   <div>

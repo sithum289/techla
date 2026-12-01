@@ -2,6 +2,13 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const prisma = require('../db');
 const { JWT_SECRET } = require('../middleware/auth');
+const {
+  isValidEmail,
+  isValidSriLankanPhone,
+  isValidName,
+  isValidPassword,
+  cleanPhone,
+} = require('../utils/validators');
 
 /**
  * Register user (Email & Password)
@@ -9,11 +16,24 @@ const { JWT_SECRET } = require('../middleware/auth');
 exports.register = async (req, res) => {
   try {
     const { email, password, name, phone } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required' });
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanName = String(name || '').trim();
+    const sanitizedPhone = phone ? cleanPhone(phone) : '';
+
+    if (!cleanEmail || !isValidEmail(cleanEmail)) {
+      return res.status(400).json({ error: 'Please provide a valid email address' });
+    }
+    if (!isValidPassword(password)) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters long' });
+    }
+    if (cleanName && !isValidName(cleanName)) {
+      return res.status(400).json({ error: 'Please provide a valid full name (at least 2 characters)' });
+    }
+    if (sanitizedPhone && !isValidSriLankanPhone(sanitizedPhone)) {
+      return res.status(400).json({ error: 'Please enter a valid Sri Lankan phone number (e.g. 0771234567)' });
     }
 
-    const existingUser = await prisma.user.findUnique({ where: { email } });
+    const existingUser = await prisma.user.findUnique({ where: { email: cleanEmail } });
     if (existingUser) {
       return res.status(400).json({ error: 'Email is already registered' });
     }
@@ -21,10 +41,10 @@ exports.register = async (req, res) => {
     const hashedPassword = await bcrypt.hash(password, 10);
     const user = await prisma.user.create({
       data: {
-        email,
+        email: cleanEmail,
         password: hashedPassword,
-        name: name || '',
-        phone: phone || '',
+        name: cleanName || '',
+        phone: sanitizedPhone,
         role: 'USER',
       },
     });
@@ -57,11 +77,12 @@ exports.register = async (req, res) => {
 exports.login = async (req, res) => {
   try {
     const { email, password } = req.body;
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Email and password are required' });
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanEmail || !isValidEmail(cleanEmail) || !password) {
+      return res.status(400).json({ error: 'Please enter a valid email and password' });
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findUnique({ where: { email: cleanEmail } });
     if (!user) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
@@ -174,6 +195,9 @@ exports.changePassword = async (req, res) => {
     const { currentPassword, newPassword } = req.body;
     if (!currentPassword || !newPassword) {
       return res.status(400).json({ error: 'Current password and new password are required' });
+    }
+    if (!isValidPassword(newPassword)) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters long' });
     }
 
     const user = await prisma.user.findUnique({ where: { id: req.user.id } });

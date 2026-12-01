@@ -1,21 +1,46 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { API_BASE_URL } from '../constants/api';
+import { isValidSriLankanPhone, cleanPhone } from '../utils/validators';
 
 export default function CustomSourcingSection() {
   const [partName, setPartName] = useState('');
   const [targetBudget, setTargetBudget] = useState('');
   const [contactNumber, setContactNumber] = useState('');
+  const [formError, setFormError] = useState('');
+  const [whatsappNumber, setWhatsappNumber] = useState('94771234567');
+
+  useEffect(() => {
+    fetch(`${API_BASE_URL}/settings`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.whatsappNumber) {
+          setWhatsappNumber(data.whatsappNumber.replace(/[^0-9]/g, ''));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const submitInquiry = (e) => {
     e.preventDefault();
-    if (!partName) return;
+    setFormError('');
+
+    if (partName.trim().length < 2) {
+      setFormError('Please enter a valid item or model name (at least 2 characters).');
+      return;
+    }
+
+    if (contactNumber.trim() && !isValidSriLankanPhone(contactNumber)) {
+      setFormError('Please enter a valid Sri Lankan phone/WhatsApp number (e.g. 077 123 4567) or leave it blank.');
+      return;
+    }
 
     const msg = `*🔍 CUSTOM PART SOURCING INQUIRY - TECHLA*%0A-------------------------------------%0A` +
-      `*Item / Model Required:* ${encodeURIComponent(partName)}%0A` +
-      `*Target Budget:* ${encodeURIComponent(targetBudget || 'Best Market Rate')}%0A` +
-      `*Client Contact:* ${encodeURIComponent(contactNumber || 'Via WhatsApp')}%0A%0A` +
+      `*Item / Model Required:* ${encodeURIComponent(partName.trim())}%0A` +
+      `*Target Budget:* ${encodeURIComponent(targetBudget.trim() || 'Best Market Rate')}%0A` +
+      `*Client Contact:* ${encodeURIComponent(contactNumber.trim() ? cleanPhone(contactNumber) : 'Via WhatsApp')}%0A%0A` +
       `Please check current distributor stock, best pricing, and warranty options for this item.`;
 
-    window.open(`https://wa.me/94771234567?text=${msg}`, '_blank');
+    window.open(`https://wa.me/${whatsappNumber}?text=${msg}`, '_blank');
   };
 
   return (
@@ -55,9 +80,16 @@ export default function CustomSourcingSection() {
                 <i className="fa-solid fa-paper-plane text-cyan-400 text-sm" /> Request Price & Availability
               </h3>
 
+              {formError && (
+                <div className="p-3 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-xs font-bold flex items-center gap-2">
+                  <i className="fa-solid fa-triangle-exclamation" />
+                  <span>{formError}</span>
+                </div>
+              )}
+
               <div>
                 <label className="text-[11px] text-slate-300 block mb-1">
-                  Part Name / Model
+                  Part Name / Model *
                 </label>
                 <input
                   type="text"
@@ -87,7 +119,7 @@ export default function CustomSourcingSection() {
                     Your Phone / WhatsApp
                   </label>
                   <input
-                    type="text"
+                    type="tel"
                     value={contactNumber}
                     onChange={(e) => setContactNumber(e.target.value)}
                     placeholder="07X XXX XXXX"
@@ -98,18 +130,15 @@ export default function CustomSourcingSection() {
 
               <button
                 type="submit"
-                className="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-techla-500 hover:from-cyan-600 hover:to-techla-600 text-white font-bold text-xs uppercase tracking-wider shadow-lg shadow-cyan-500/20 flex items-center justify-center gap-2 transition-all"
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-cyan-400 to-techla-500 hover:from-cyan-300 hover:to-techla-400 text-slate-950 font-black text-xs uppercase tracking-wider shadow-lg flex items-center justify-center gap-2 transition-all active:scale-95"
               >
                 <i className="fa-brands fa-whatsapp text-sm" />
-                <span>Get Instant Price Quote on WhatsApp</span>
+                <span>Check Live Stock & Best Price</span>
               </button>
             </form>
           </div>
-
         </div>
-
       </div>
     </section>
   );
 }
-

@@ -63,8 +63,22 @@ exports.createProduct = async (req, res) => {
       specs,
     } = req.body;
 
-    if (!title || !category || price === undefined) {
-      return res.status(400).json({ error: 'Title, category, and price are required' });
+    if (!title || String(title).trim().length < 2 || !category || price === undefined) {
+      return res.status(400).json({ error: 'Product name (min 2 chars), category, and valid price are required' });
+    }
+
+    const numericPrice = Number(price);
+    const numericOriginalPrice = originalPrice ? Number(originalPrice) : null;
+    const numericStock = stock !== undefined ? Number(stock) : 0;
+
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      return res.status(400).json({ error: 'Offer / selling price must be greater than 0' });
+    }
+    if (numericOriginalPrice !== null && (!Number.isFinite(numericOriginalPrice) || numericOriginalPrice < numericPrice)) {
+      return res.status(400).json({ error: 'Regular price must be greater than or equal to offer price' });
+    }
+    if (!Number.isInteger(numericStock) || numericStock < 0) {
+      return res.status(400).json({ error: 'Stock quantity must be a whole number (0 or more)' });
     }
 
     // Prepare images array
@@ -135,6 +149,16 @@ exports.updateProduct = async (req, res) => {
       itemCode,
       specs,
     } = req.body;
+
+    if (price !== undefined && (!Number.isFinite(Number(price)) || Number(price) <= 0)) {
+      return res.status(400).json({ error: 'Offer / selling price must be greater than 0' });
+    }
+    if (originalPrice && price !== undefined && Number(originalPrice) < Number(price)) {
+      return res.status(400).json({ error: 'Regular price must be greater than or equal to offer price' });
+    }
+    if (stock !== undefined && (!Number.isInteger(Number(stock)) || Number(stock) < 0)) {
+      return res.status(400).json({ error: 'Stock quantity must be a whole number (0 or more)' });
+    }
 
     let imagesArr = Array.isArray(images) ? images : undefined;
     const coverImage = image || (imagesArr && imagesArr.length > 0 ? imagesArr[0] : undefined);

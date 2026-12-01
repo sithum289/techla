@@ -2,6 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../constants/api';
+import {
+  isValidName,
+  isValidSriLankanPhone,
+  isValidEmail,
+  isValidAddress,
+  cleanPhone,
+} from '../utils/validators';
 
 export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
   const { cartItems, totalAmount, clearCart, setIsCartOpen } = useCart();
@@ -82,8 +89,20 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
 
   const handleNextToPayment = (e) => {
     e.preventDefault();
-    if (!customerName.trim() || !customerPhone.trim() || !shippingAddress.trim()) {
-      setError('Please fill in Your Name, Phone Number, and Delivery Address.');
+    if (!isValidName(customerName)) {
+      setError('Please enter your full name (at least 2 letters).');
+      return;
+    }
+    if (!isValidSriLankanPhone(customerPhone)) {
+      setError('Please enter a valid Sri Lankan phone number (e.g. 0771234567 or +94771234567).');
+      return;
+    }
+    if (customerEmail.trim() && !isValidEmail(customerEmail)) {
+      setError('Please enter a valid email address or leave it blank.');
+      return;
+    }
+    if (!isValidAddress(shippingAddress)) {
+      setError('Please enter a complete delivery address (at least 8 characters, including city/town).');
       return;
     }
     setError('');
@@ -102,10 +121,10 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
 
     try {
       const payload = {
-        customerName,
-        customerPhone,
-        customerEmail,
-        shippingAddress,
+        customerName: customerName.trim(),
+        customerPhone: cleanPhone(customerPhone),
+        customerEmail: customerEmail.trim().toLowerCase(),
+        shippingAddress: shippingAddress.trim(),
         notes,
         paymentMethod,
         paymentReceipt,
