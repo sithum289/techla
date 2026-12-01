@@ -1,10 +1,18 @@
 const prisma = require('../db');
+const { getCache, setCache, invalidateCache } = require('../utils/cache');
 
 /**
- * Public: Get site settings (Hotlines, WhatsApp, Banners)
+ * Public: Get site settings (Hotlines, WhatsApp, Banners) - RAM-cached
  */
 exports.getSettings = async (req, res) => {
   try {
+    const cached = getCache('settings:global');
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      res.setHeader('X-Cache', 'HIT');
+      return res.json(cached);
+    }
+
     let settings = await prisma.siteSetting.findUnique({
       where: { id: 'global_settings' },
     });
@@ -33,6 +41,8 @@ exports.getSettings = async (req, res) => {
       });
     }
 
+    setCache('settings:global', settings, 120000);
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.json(settings);
   } catch (error) {
     console.error('Get settings error:', error);
@@ -105,6 +115,7 @@ exports.updateSettings = async (req, res) => {
       },
     });
 
+    invalidateCache('settings:');
     res.json(updated);
   } catch (error) {
     console.error('Update settings error:', error);

@@ -5,13 +5,19 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { STORE_CATEGORIES, SENSE_CATEGORIES } from '../constants/categories';
-import { API_BASE_URL } from '../constants/api';
+import {
+  getCachedCategories,
+  fetchCategoriesCached,
+  fetchSettingsCached,
+} from '../utils/storeCache';
 
 export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }) {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [megaMenuOpen, setMegaMenuOpen] = useState(false);
-  const [categories, setCategories] = useState(SENSE_CATEGORIES);
+  const [categories, setCategories] = useState(
+    () => getCachedCategories() || SENSE_CATEGORIES
+  );
   const [activeSenseCategory, setActiveSenseCategory] = useState(SENSE_CATEGORIES[0]?.id || 'laptops-accessories');
   const [expandedMobileCategory, setExpandedMobileCategory] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -22,17 +28,15 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
   const { user, logout, isAdmin, setIsAuthModalOpen } = useAuth();
 
   React.useEffect(() => {
-    fetch(`${API_BASE_URL}/settings`)
-      .then((r) => (r.ok ? r.json() : null))
+    fetchSettingsCached()
       .then((data) => {
         if (data && data.hotlinePhone) setHotline(data.hotlinePhone);
         if (data && data.whatsappNumber) setWhatsappNum(data.whatsappNumber);
       })
       .catch(() => {});
 
-    // Fetch live categories from API
-    fetch(`${API_BASE_URL}/categories`)
-      .then((r) => (r.ok ? r.json() : null))
+    // Fetch live categories from API (cached & deduplicated)
+    fetchCategoriesCached()
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
           setCategories(data);

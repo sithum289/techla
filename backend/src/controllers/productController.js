@@ -1,11 +1,20 @@
 const prisma = require('../db');
+const { getCache, setCache, invalidateCache } = require('../utils/cache');
 
 /**
- * Public: Get all products with filtering & search
+ * Public: Get all products with filtering & search (RAM-cached for fast loading)
  */
 exports.getAllProducts = async (req, res) => {
   try {
     const { category, search, inStock, featured } = req.query;
+    const cacheKey = `products:${category || ''}:${search || ''}:${inStock || ''}:${featured || ''}`;
+    const cached = getCache(cacheKey);
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      res.setHeader('X-Cache', 'HIT');
+      return res.json(cached);
+    }
+
     let where = {};
 
     if (category && category !== 'all' && category !== 'All Products') {
@@ -33,6 +42,9 @@ exports.getAllProducts = async (req, res) => {
       orderBy: { createdAt: 'desc' },
     });
 
+    setCache(cacheKey, products, 60000);
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    res.setHeader('X-Cache', 'MISS');
     res.json(products);
   } catch (error) {
     console.error('Fetch products error:', error);
@@ -119,6 +131,7 @@ exports.createProduct = async (req, res) => {
       },
     });
 
+    invalidateCache('products:');
     res.status(201).json(product);
   } catch (error) {
     console.error('Create product error:', error);
@@ -206,6 +219,7 @@ exports.updateProduct = async (req, res) => {
       },
     });
 
+    invalidateCache('products:');
     res.json(product);
   } catch (error) {
     console.error('Update product error:', error);
@@ -227,6 +241,7 @@ exports.toggleStock = async (req, res) => {
       data: { inStock: !current.inStock },
     });
 
+    invalidateCache('products:');
     res.json(updated);
   } catch (error) {
     res.status(500).json({ error: 'Failed to toggle stock status' });
@@ -240,6 +255,7 @@ exports.deleteProduct = async (req, res) => {
   try {
     const { id } = req.params;
     await prisma.product.delete({ where: { id } });
+    invalidateCache('products:');
     res.json({ message: 'Product deleted successfully' });
   } catch (error) {
     console.error('Delete product error:', error);

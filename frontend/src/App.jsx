@@ -27,8 +27,8 @@ import WhatsAppFloating from './components/WhatsAppFloating';
 import BackgroundCanvas from './components/BackgroundCanvas';
 import AuthModal from './components/AuthModal';
 import AdminDashboard from './components/AdminDashboard';
-import { API_BASE_URL } from './constants/api';
 import { DEFAULT_STORE_CARDS, findStoreCard } from './constants/storeCards';
+import { getCachedStoreCards, fetchStoreCardsCached, fetchProductsCached } from './utils/storeCache';
 
 const SLUG_TO_CATEGORY = {
   'smart-devices': 'Smart Devices',
@@ -228,19 +228,22 @@ function ITSolutionsPage() {
 function StoreRoutes() {
   const [activeCategory, setActiveCategory] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [storeCards, setStoreCards] = useState(DEFAULT_STORE_CARDS);
+  const [storeCards, setStoreCards] = useState(
+    () => getCachedStoreCards() || DEFAULT_STORE_CARDS
+  );
   const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/categories/store-cards`)
-      .then((res) => (res.ok ? res.json() : null))
+    fetchStoreCardsCached()
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
           setStoreCards(data);
         }
       })
       .catch(() => {});
+    // Silently pre-warm products cache so clicking any card is 0ms instant!
+    fetchProductsCached().catch(() => {});
   }, [location.pathname]);
 
   const handleSelectCategory = (catId, shouldNavigate = true) => {

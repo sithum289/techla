@@ -4,7 +4,7 @@ import ProductDetailModal from './ProductDetailModal';
 import QuotationModal from './QuotationModal';
 import { STORE_CATEGORIES } from '../constants/categories';
 import { DEFAULT_STORE_CARDS, findStoreCard, productBelongsToCard } from '../constants/storeCards';
-import { API_BASE_URL } from '../constants/api';
+import { getCachedProducts, fetchProductsCached } from '../utils/storeCache';
 import { FALLBACK_PRODUCTS } from '../constants/fallbackProducts';
 
 export default function HardwareStore({
@@ -15,8 +15,11 @@ export default function HardwareStore({
   activeCard,
 }) {
   const { addToCart, checkoutWhatsApp, setIsCartOpen } = useCart();
-  const [dbProducts, setDbProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialCached = getCachedProducts();
+  const [dbProducts, setDbProducts] = useState(
+    Array.isArray(initialCached) && initialCached.length > 0 ? initialCached : []
+  );
+  const [loading, setLoading] = useState(!(Array.isArray(initialCached) && initialCached.length > 0));
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [quotationProduct, setQuotationProduct] = useState(null);
 
@@ -28,28 +31,30 @@ export default function HardwareStore({
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   useEffect(() => {
-    fetchProducts();
-  }, []);
-
-  const fetchProducts = async () => {
-    try {
-      const res = await fetch(`${API_BASE_URL}/products`);
-      if (res.ok) {
-        const data = await res.json();
+    let active = true;
+    fetchProductsCached()
+      .then((data) => {
+        if (!active) return;
         if (Array.isArray(data) && data.length > 0) {
           setDbProducts(data);
-          return;
+        } else if (dbProducts.length === 0) {
+          setDbProducts(FALLBACK_PRODUCTS);
         }
-      }
-      // If backend returns empty or non-200, use robust fallback catalog
-      setDbProducts(FALLBACK_PRODUCTS);
-    } catch (err) {
-      console.warn('Backend unavailable, using catalog fallback:', err);
-      setDbProducts(FALLBACK_PRODUCTS);
-    } finally {
-      setLoading(false);
-    }
-  };
+      })
+      .catch((err) => {
+        if (!active) return;
+        console.warn('Backend unavailable, using catalog fallback:', err);
+        if (dbProducts.length === 0) {
+          setDbProducts(FALLBACK_PRODUCTS);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Extract all unique brands dynamically
   const uniqueBrands = useMemo(() => {
@@ -532,6 +537,8 @@ export default function HardwareStore({
                             <img
                               src={item.image}
                               alt={item.title}
+                              loading="lazy"
+                              decoding="async"
                               className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
                             />
                           ) : (

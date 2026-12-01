@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { API_BASE_URL } from '../constants/api';
+import { fetchSettingsCached } from '../utils/storeCache';
 import {
   isValidName,
   isValidEmail,
@@ -26,8 +26,7 @@ export default function ContactForm() {
   });
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/settings`)
-      .then((res) => (res.ok ? res.json() : null))
+    fetchSettingsCached()
       .then((data) => {
         if (data) {
           setSiteSettings((prev) => ({

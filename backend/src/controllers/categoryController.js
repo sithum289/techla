@@ -1,4 +1,5 @@
 const prisma = require('../db');
+const { getCache, setCache, invalidateCache } = require('../utils/cache');
 
 // Default initial categories seeded if database table is empty
 const DEFAULT_CATEGORIES = [
@@ -318,6 +319,13 @@ const formatStoreCard = (record) => {
  */
 exports.getStoreCards = async (req, res) => {
   try {
+    const cached = getCache('categories:store-cards');
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      res.setHeader('X-Cache', 'HIT');
+      return res.json(cached);
+    }
+
     let cards = await prisma.category.findMany({
       where: {
         slug: { startsWith: 'card-' },
@@ -344,7 +352,10 @@ exports.getStoreCards = async (req, res) => {
       });
     }
 
-    res.json(cards.map(formatStoreCard));
+    const formatted = cards.map(formatStoreCard);
+    setCache('categories:store-cards', formatted, 120000);
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    res.json(formatted);
   } catch (error) {
     console.error('Fetch store cards error:', error);
     res.status(500).json({ error: 'Failed to fetch storefront cards' });
@@ -387,6 +398,7 @@ exports.updateStoreCard = async (req, res) => {
       },
     });
 
+    invalidateCache('categories:');
     res.json(formatStoreCard(updated));
   } catch (error) {
     console.error('Update store card error:', error);
@@ -399,6 +411,13 @@ exports.updateStoreCard = async (req, res) => {
  */
 exports.getAllCategories = async (req, res) => {
   try {
+    const cached = getCache('categories:all');
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      res.setHeader('X-Cache', 'HIT');
+      return res.json(cached);
+    }
+
     let categories = await prisma.category.findMany({
       where: {
         NOT: {
@@ -425,6 +444,8 @@ exports.getAllCategories = async (req, res) => {
       });
     }
 
+    setCache('categories:all', categories, 120000);
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.json(categories);
   } catch (error) {
     console.error('Fetch categories error:', error);
@@ -453,6 +474,7 @@ exports.createCategory = async (req, res) => {
       },
     });
 
+    invalidateCache('categories:');
     res.status(201).json(newCategory);
   } catch (error) {
     console.error('Create category error:', error);
@@ -479,6 +501,7 @@ exports.updateCategory = async (req, res) => {
       },
     });
 
+    invalidateCache('categories:');
     res.json(updated);
   } catch (error) {
     console.error('Update category error:', error);
@@ -495,6 +518,7 @@ exports.deleteCategory = async (req, res) => {
     await prisma.category.delete({
       where: { id },
     });
+    invalidateCache('categories:');
     res.json({ message: 'Category deleted successfully' });
   } catch (error) {
     console.error('Delete category error:', error);

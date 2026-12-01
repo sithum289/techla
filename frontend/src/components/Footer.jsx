@@ -1,15 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import TechlaLogo from './TechlaLogo';
-import { API_BASE_URL } from '../constants/api';
+import { fetchSettingsCached } from '../utils/storeCache';
 
 export default function Footer() {
   const navigate = useNavigate();
   const [whatsappNum, setWhatsappNum] = useState('94771234567');
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/settings`)
-      .then((res) => (res.ok ? res.json() : null))
+    fetchSettingsCached()
       .then((data) => {
         if (data?.whatsappNumber) {
           setWhatsappNum(data.whatsappNumber.replace(/[^0-9]/g, ''));

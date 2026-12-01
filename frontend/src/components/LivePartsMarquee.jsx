@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import ProductDetailModal from './ProductDetailModal';
-import { API_BASE_URL } from '../constants/api';
+import { getCachedProducts, fetchProductsCached } from '../utils/storeCache';
 
 export default function LivePartsMarquee() {
-  const [products, setProducts] = useState([]);
+  const cachedProds = getCachedProducts();
+  const [products, setProducts] = useState(Array.isArray(cachedProds) && cachedProds.length > 0 ? cachedProds : []);
   const [selectedProduct, setSelectedProduct] = useState(null);
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/products`)
-      .then((res) => (res.ok ? res.json() : []))
+    fetchProductsCached()
       .then((data) => {
         if (data && data.length > 0) {
           setProducts(data);

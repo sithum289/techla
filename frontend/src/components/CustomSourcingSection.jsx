@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { API_BASE_URL } from '../constants/api';
+import { fetchSettingsCached } from '../utils/storeCache';
 import { isValidSriLankanPhone, cleanPhone } from '../utils/validators';
 
 export default function CustomSourcingSection() {
@@ -10,8 +10,7 @@ export default function CustomSourcingSection() {
   const [whatsappNumber, setWhatsappNumber] = useState('94771234567');
 
   useEffect(() => {
-    fetch(`${API_BASE_URL}/settings`)
-      .then((res) => (res.ok ? res.json() : null))
+    fetchSettingsCached()
       .then((data) => {
         if (data?.whatsappNumber) {
           setWhatsappNumber(data.whatsappNumber.replace(/[^0-9]/g, ''));

@@ -5,6 +5,7 @@ import { STORE_CATEGORIES } from '../constants/categories';
 import { DEFAULT_STORE_CARDS, productBelongsToCard, findCardForSubcategory } from '../constants/storeCards';
 import { API_BASE_URL } from '../constants/api';
 import { isPositiveNumber, isNonNegativeInt, isValidPassword } from '../utils/validators';
+import { invalidateClientCache } from '../utils/storeCache';
 import QuotationModal from './QuotationModal';
 import { compressAndOptimizeImage } from '../utils/imageOptimizer';
 
@@ -160,6 +161,7 @@ export default function AdminDashboard() {
         setStoreCards((prev) =>
           prev.map((c) => (c.cardKey === cardKey ? updatedCard : c))
         );
+        invalidateClientCache('store-cards');
       } else {
         const errData = await res.json().catch(() => ({}));
         alert(errData.error || 'Failed to update card subcategories');
@@ -371,6 +373,7 @@ export default function AdminDashboard() {
         setEditingProduct(null);
         setProductFormError('');
         setFormData(initialForm);
+        invalidateClientCache('products');
         fetchProducts();
       } else {
         const errData = await res.json().catch(() => ({}));
@@ -417,7 +420,10 @@ export default function AdminDashboard() {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (res.ok) fetchProducts();
+      if (res.ok) {
+        invalidateClientCache('products');
+        fetchProducts();
+      }
     } catch (err) {
       console.error(err);
     }
@@ -439,6 +445,7 @@ export default function AdminDashboard() {
       });
       const data = await res.json();
       if (res.ok) {
+        invalidateClientCache('settings');
         setSettingsMsg('✅ Settings updated successfully!');
       } else {
         setSettingsMsg(`❌ ${data.error || 'Failed to update settings'}`);
