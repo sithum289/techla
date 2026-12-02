@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../constants/api';
@@ -14,21 +15,33 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
   const { cartItems, totalAmount, clearCart, setIsCartOpen } = useCart();
   const { user, token } = useAuth();
 
-  // If buying a direct item (Buy Now), use that item. Otherwise use cartItems.
+  // If buying a direct item (Buy Now), allow adjusting quantity cleanly inside checkout too
   const isDirect = Boolean(directItem);
+  const [directQty, setDirectQty] = useState(
+    Number(directItem?.quantity || directItem?.qty) || 1
+  );
+
+  useEffect(() => {
+    if (directItem) {
+      setDirectQty(Number(directItem.quantity || directItem.qty) || 1);
+    }
+  }, [directItem?.id, directItem?.quantity, directItem?.qty, isOpen]);
+
+  const safeDirectQty = Math.max(1, Number(directQty) || 1);
+
   const checkoutItems = isDirect
     ? [
         {
           id: directItem.id,
           title: directItem.title,
           price: directItem.price,
-          quantity: directItem.quantity || directItem.qty || 1,
+          quantity: safeDirectQty,
         },
       ]
     : cartItems;
 
   const checkoutTotal = isDirect
-    ? directItem.price * (directItem.quantity || directItem.qty || 1)
+    ? Number(directItem.price) * safeDirectQty
     : totalAmount;
 
   // Checkout Steps: 1 = Delivery Details, 2 = Payment Method & Bank QR
@@ -182,27 +195,22 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
 
   const activeHotline = settings.paymentHotline || settings.hotlinePhone || '+94 77 123 4567';
 
-  return (
-    <div className="fixed inset-0 z-[500] flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+  const modalEl = (
+    <div
+      className="fixed inset-0 flex items-center justify-center p-2.5 sm:p-4 overflow-hidden"
+      style={{ zIndex: 10000 }}
+    >
       <div className="fixed inset-0 bg-black/85 backdrop-blur-sm" onClick={onClose} />
 
-      {/* Viewport-pinned Close Button (Never clipped on mobile or desktop) */}
-      <button
-        onClick={onClose}
-        aria-label="Close Checkout"
-        className="fixed top-3 right-3 sm:top-5 sm:right-6 z-[550] px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-extrabold text-xs sm:text-sm tracking-wide shadow-2xl ring-4 ring-black/50 border border-white/30 flex items-center gap-1.5 cursor-pointer transition-all"
-      >
-        <i className="fa-solid fa-xmark text-sm sm:text-base" />
-        <span>CLOSE (✕)</span>
-      </button>
-
-      <div className="relative w-full max-w-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-2xl z-10 animate-in fade-in zoom-in-95 max-h-[94vh] overflow-y-auto my-auto">
+      <div className="relative w-full max-w-xl bg-white dark:bg-[#071126] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-2xl z-10 animate-in fade-in zoom-in-95 max-h-[92dvh] overflow-y-auto my-auto">
         <button
+          type="button"
           onClick={onClose}
-          className="absolute right-3.5 top-3.5 sm:right-5 sm:top-5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-rose-500 hover:text-white text-slate-500 dark:text-slate-300 text-xs font-bold flex items-center gap-1 transition-all"
+          className="absolute right-3.5 top-3.5 sm:right-5 sm:top-5 px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/20 text-xs font-extrabold flex items-center gap-1 transition-all active:scale-95"
+          aria-label="Close Checkout"
         >
           <i className="fa-solid fa-xmark text-sm" />
-          <span className="hidden sm:inline">Dismiss</span>
+          <span>Dismiss</span>
         </button>
 
         {orderSuccess ? (
@@ -306,19 +314,71 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
             </div>
 
             {/* Order Items Summary Strip */}
-            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 mb-4 text-xs flex items-center justify-between">
-              <div className="truncate pr-2">
-                <span className="font-semibold text-slate-500 dark:text-slate-400 text-[10px] block">Items ({checkoutItems.length}):</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200 truncate block text-xs">
-                  {checkoutItems.map((i) => `${i.quantity || 1}x ${i.title}`).join(', ')}
-                </span>
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 mb-4 text-xs space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0 pr-2">
+                  <span className="font-semibold text-slate-500 dark:text-slate-400 text-[10px] block">Items ({checkoutItems.length}):</span>
+                  <span className="font-bold text-slate-800 dark:text-slate-200 truncate block text-xs">
+                    {checkoutItems.map((i) => `${i.quantity || 1}x ${i.title}`).join(', ')}
+                  </span>
+                </div>
+                <div className="text-right shrink-0">
+                  <span className="text-[10px] text-slate-400 block uppercase font-tech">Total Payable</span>
+                  <span className="font-tech text-techla-600 dark:text-cyan-400 font-extrabold text-sm sm:text-base">
+                    LKR {Number(checkoutTotal).toLocaleString()}
+                  </span>
+                </div>
               </div>
-              <div className="text-right shrink-0">
-                <span className="text-[10px] text-slate-400 block uppercase font-tech">Total Payable</span>
-                <span className="font-tech text-techla-600 dark:text-cyan-400 font-extrabold text-sm sm:text-base">
-                  LKR {Number(checkoutTotal).toLocaleString()}
-                </span>
-              </div>
+
+              {/* Editable Quantity Control inside Place Order for Direct Buy */}
+              {isDirect && (
+                <div className="pt-2 border-t border-slate-200 dark:border-white/10 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                    Order Quantity:
+                  </span>
+                  <div className="flex items-center border border-slate-300 dark:border-white/15 rounded-xl overflow-hidden bg-white dark:bg-white/10">
+                    <button
+                      type="button"
+                      onClick={() => setDirectQty((q) => Math.max(1, (Number(q) || 1) - 1))}
+                      className="w-8 h-8 flex items-center justify-center font-black text-sm text-slate-900 dark:text-white hover:bg-slate-200 dark:hover:bg-white/20 active:bg-slate-300"
+                      aria-label="Decrease quantity"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={999}
+                      value={directQty}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        if (raw === '') {
+                          setDirectQty('');
+                          return;
+                        }
+                        const parsed = parseInt(raw, 10);
+                        if (!isNaN(parsed) && parsed >= 1) {
+                          setDirectQty(Math.min(999, parsed));
+                        }
+                      }}
+                      onBlur={() => {
+                        if (!directQty || Number(directQty) < 1) setDirectQty(1);
+                      }}
+                      className="w-11 h-8 text-center font-tech font-extrabold text-xs text-slate-900 dark:text-white bg-white dark:bg-[#0b1833] border-x border-slate-300 dark:border-white/15 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                      aria-label="Order quantity"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setDirectQty((q) => Math.min(999, (Number(q) || 1) + 1))}
+                      className="w-8 h-8 flex items-center justify-center font-black text-sm text-slate-900 dark:text-white hover:bg-slate-200 dark:hover:bg-white/20 active:bg-slate-300"
+                      aria-label="Increase quantity"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {error && (
@@ -712,4 +772,8 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalEl, document.body)
+    : modalEl;
 }

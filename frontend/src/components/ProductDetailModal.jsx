@@ -73,7 +73,9 @@ export default function ProductDetailModal({ product, onClose }) {
     window.open(`https://wa.me/${whatsappNum}?text=${msg}`, '_blank');
   };
 
-  // Add to cart with Sense.lk feedback toast (Does NOT open checkout modal)
+  // Add to cart with toast feedback (Does NOT open cart drawer)
+  const safeQty = Math.max(1, Number(quantity) || 1);
+
   const handleAddToCart = () => {
     addToCart(
       {
@@ -81,8 +83,8 @@ export default function ProductDetailModal({ product, onClose }) {
         title: title,
         price: price,
         image: gallery[0] || product.image,
-        quantity: quantity,
-        qty: quantity,
+        quantity: safeQty,
+        qty: safeQty,
       },
       false
     );
@@ -107,7 +109,7 @@ export default function ProductDetailModal({ product, onClose }) {
         />
 
         {/* Modal Window Container */}
-        <div className="relative w-full max-w-4xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden z-10 flex flex-col max-h-[92dvh] animate-in fade-in zoom-in-95 duration-150">
+        <div className="relative w-full max-w-4xl bg-white dark:bg-[#071126] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden z-10 flex flex-col max-h-[92dvh] animate-in fade-in zoom-in-95 duration-150">
           
           {/* Sticky Header Bar (ALWAYS visible above Navbar on Mobile & Desktop) */}
           <div className="px-4 py-3 sm:px-6 sm:py-3.5 bg-slate-50 dark:bg-[#050b18] border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
@@ -221,29 +223,53 @@ export default function ProductDetailModal({ product, onClose }) {
                   </div>
                 </div>
 
-                {/* Quantity Controller */}
-                <div className="flex items-center justify-between text-xs py-1">
-                  <span className="font-bold text-slate-600 dark:text-slate-300">Quantity:</span>
-                  <div className="flex items-center gap-2">
-                    <div className="flex items-center border border-slate-200 dark:border-white/10 rounded-xl overflow-hidden bg-slate-50 dark:bg-white/5">
+                {/* Quantity Controller (Touch-friendly buttons + direct numeric input) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs py-1">
+                  <span className="font-bold text-slate-700 dark:text-slate-300">Quantity:</span>
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex items-center border border-slate-300 dark:border-white/15 rounded-xl overflow-hidden bg-slate-100 dark:bg-white/10">
                       <button
-                        onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                        className="w-8 h-8 flex items-center justify-center font-bold hover:bg-slate-200 dark:hover:bg-white/10"
+                        type="button"
+                        onClick={() => setQuantity((q) => Math.max(1, (Number(q) || 1) - 1))}
+                        className="w-9 h-9 flex items-center justify-center font-black text-base text-slate-900 dark:text-white hover:bg-slate-200 dark:hover:bg-white/20 active:bg-slate-300 transition-colors select-none"
+                        aria-label="Decrease quantity"
                       >
-                        -
+                        −
                       </button>
-                      <span className="w-8 text-center font-tech font-bold text-xs">
-                        {quantity}
-                      </span>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={999}
+                        value={quantity}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === '') {
+                            setQuantity('');
+                            return;
+                          }
+                          const parsed = parseInt(raw, 10);
+                          if (!isNaN(parsed) && parsed >= 1) {
+                            setQuantity(Math.min(999, parsed));
+                          }
+                        }}
+                        onBlur={() => {
+                          if (!quantity || Number(quantity) < 1) setQuantity(1);
+                        }}
+                        className="w-12 h-9 text-center font-tech font-extrabold text-sm text-slate-900 dark:text-white bg-white dark:bg-[#0b1833] border-x border-slate-300 dark:border-white/15 focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        aria-label="Quantity"
+                      />
                       <button
-                        onClick={() => setQuantity(quantity + 1)}
-                        className="w-8 h-8 flex items-center justify-center font-bold hover:bg-slate-200 dark:hover:bg-white/10"
+                        type="button"
+                        onClick={() => setQuantity((q) => Math.min(999, (Number(q) || 1) + 1))}
+                        className="w-9 h-9 flex items-center justify-center font-black text-base text-slate-900 dark:text-white hover:bg-slate-200 dark:hover:bg-white/20 active:bg-slate-300 transition-colors select-none"
+                        aria-label="Increase quantity"
                       >
                         +
                       </button>
                     </div>
-                    <span className="text-slate-400 font-tech text-xs">
-                      = LKR {(price * quantity).toLocaleString()}
+                    <span className="text-slate-600 dark:text-slate-300 font-tech font-bold text-xs whitespace-nowrap">
+                      = LKR {(price * (Number(quantity) || 1)).toLocaleString()}
                     </span>
                   </div>
                 </div>
@@ -330,8 +356,8 @@ export default function ProductDetailModal({ product, onClose }) {
           id: product.id,
           title: title,
           price: price,
-          quantity: quantity,
-          qty: quantity,
+          quantity: safeQty,
+          qty: safeQty,
         }}
         onClose={() => {
           setIsDirectCheckoutOpen(false);
@@ -339,7 +365,7 @@ export default function ProductDetailModal({ product, onClose }) {
         }}
       />
 
-      {/* Sense.lk Style Quotation Modal for Single Item */}
+      {/* Official Quotation Modal for Single Item */}
       <QuotationModal
         isOpen={isQuotationOpen}
         onClose={() => setIsQuotationOpen(false)}
@@ -347,11 +373,11 @@ export default function ProductDetailModal({ product, onClose }) {
           {
             title: title,
             price: price,
-            quantity: quantity,
+            quantity: safeQty,
             condition: product.condition,
           },
         ]}
-        totalAmount={price * quantity}
+        totalAmount={price * safeQty}
       />
 
       {/* FULLSCREEN LIGHTBOX IMAGE VIEWER (Touch / Click Full View - Portaled directly to document.body) */}
