@@ -202,16 +202,24 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     >
       <div className="fixed inset-0 bg-black/85 backdrop-blur-sm" onClick={onClose} />
 
-      <div className="relative w-full max-w-xl bg-white dark:bg-[#071126] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-7 shadow-2xl z-10 animate-in fade-in zoom-in-95 max-h-[92dvh] overflow-y-auto my-auto">
-        <button
-          type="button"
-          onClick={onClose}
-          className="absolute right-3.5 top-3.5 sm:right-5 sm:top-5 px-2.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/20 text-xs font-extrabold flex items-center gap-1 transition-all active:scale-95"
-          aria-label="Close Checkout"
-        >
-          <i className="fa-solid fa-xmark text-sm" />
-          <span>Dismiss</span>
-        </button>
+      <div className="relative w-full max-w-xl bg-white dark:bg-[#071126] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-2xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl z-10 animate-in fade-in zoom-in-95 max-h-[92dvh] overflow-y-auto my-auto">
+        {/* Clean Top Modal Header Bar (Zero overlap with steps or badges on mobile & desktop) */}
+        <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200 dark:border-white/10">
+          <span className="text-[10px] sm:text-xs font-extrabold uppercase tracking-widest px-2.5 py-1 rounded-lg bg-techla-50 dark:bg-techla-500/20 text-techla-600 dark:text-cyan-300 inline-flex items-center gap-1.5">
+            <i className={`fa-solid ${isDirect ? 'fa-bolt text-amber-500' : 'fa-bag-shopping'}`} />
+            <span>{isDirect ? 'Direct Buy' : 'Checkout'}</span>
+          </span>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/20 text-xs font-extrabold flex items-center gap-1.5 transition-all active:scale-95 shrink-0"
+            aria-label="Close Checkout"
+          >
+            <i className="fa-solid fa-xmark text-sm" />
+            <span>Dismiss</span>
+          </button>
+        </div>
 
         {orderSuccess ? (
           <div className="text-center py-5 space-y-4">
@@ -279,37 +287,31 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
         ) : (
           <div>
             {/* Steps Progress Indicator */}
-            <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-200 dark:border-white/10">
-              <div className="flex items-center gap-2">
-                <span
-                  className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center transition-all ${
-                    step === 1
-                      ? 'bg-techla-600 text-white shadow-md'
-                      : 'bg-emerald-500 text-white'
-                  }`}
-                >
-                  {step > 1 ? <i className="fa-solid fa-check text-[10px]" /> : '1'}
-                </span>
-                <span className={`text-xs font-extrabold ${step === 1 ? 'text-techla-600 dark:text-cyan-400' : 'text-slate-400'}`}>
-                  Delivery Details
-                </span>
-                <i className="fa-solid fa-chevron-right text-[10px] text-slate-300" />
-                <span
-                  className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center transition-all ${
-                    step === 2
-                      ? 'bg-techla-600 text-white shadow-md'
-                      : 'bg-slate-100 dark:bg-white/10 text-slate-400'
-                  }`}
-                >
-                  2
-                </span>
-                <span className={`text-xs font-extrabold ${step === 2 ? 'text-techla-600 dark:text-cyan-400' : 'text-slate-400'}`}>
-                  Payment & QR
-                </span>
-              </div>
-
-              <span className="text-[10px] font-extrabold uppercase tracking-widest px-2 py-0.5 rounded bg-techla-50 dark:bg-techla-500/20 text-techla-600 dark:text-cyan-300">
-                {isDirect ? '⚡ Direct Buy' : 'Checkout'}
+            <div className="flex items-center justify-center sm:justify-start gap-2 mb-4 pb-3 border-b border-slate-100 dark:border-white/5">
+              <span
+                className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center transition-all ${
+                  step === 1
+                    ? 'bg-techla-600 text-white shadow-md'
+                    : 'bg-emerald-500 text-white'
+                }`}
+              >
+                {step > 1 ? <i className="fa-solid fa-check text-[10px]" /> : '1'}
+              </span>
+              <span className={`text-xs font-extrabold ${step === 1 ? 'text-techla-600 dark:text-cyan-400' : 'text-slate-400'}`}>
+                Delivery Details
+              </span>
+              <i className="fa-solid fa-chevron-right text-[10px] text-slate-300 mx-0.5" />
+              <span
+                className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center transition-all ${
+                  step === 2
+                    ? 'bg-techla-600 text-white shadow-md'
+                    : 'bg-slate-100 dark:bg-white/10 text-slate-400'
+                }`}
+              >
+                2
+              </span>
+              <span className={`text-xs font-extrabold ${step === 2 ? 'text-techla-600 dark:text-cyan-400' : 'text-slate-400'}`}>
+                Payment & QR
               </span>
             </div>
 
