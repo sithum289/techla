@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useCart } from '../context/CartContext';
+import { fetchSettingsCached } from '../utils/storeCache';
 import GuestCheckoutModal from './GuestCheckoutModal';
 import QuotationModal from './QuotationModal';
 
@@ -11,6 +12,17 @@ export default function ProductDetailModal({ product, onClose }) {
   const [isDirectCheckoutOpen, setIsDirectCheckoutOpen] = useState(false);
   const [isQuotationOpen, setIsQuotationOpen] = useState(false);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
+  const [whatsappNum, setWhatsappNum] = useState('94771234567');
+
+  useEffect(() => {
+    fetchSettingsCached()
+      .then((data) => {
+        if (data?.whatsappNumber) {
+          setWhatsappNum(data.whatsappNumber.replace(/[^0-9]/g, ''));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Close on Escape key and lock body scroll
   useEffect(() => {
@@ -58,7 +70,7 @@ export default function ProductDetailModal({ product, onClose }) {
       `*Total Estimate:* LKR ${(price * quantity).toLocaleString()}%0A%0A` +
       `Please confirm immediate availability, agent warranty terms, and delivery options to my address.`;
 
-    window.open(`https://wa.me/94771234567?text=${msg}`, '_blank');
+    window.open(`https://wa.me/${whatsappNum}?text=${msg}`, '_blank');
   };
 
   // Add to cart with Sense.lk feedback toast (Does NOT open checkout modal)
@@ -82,46 +94,40 @@ export default function ProductDetailModal({ product, onClose }) {
     setIsDirectCheckoutOpen(true);
   };
 
-  return (
+  const modalContent = (
     <>
-      <div className="fixed inset-0 z-[250] flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+      <div
+        className="fixed inset-0 flex items-center justify-center p-2.5 sm:p-5 overflow-hidden"
+        style={{ zIndex: 9999 }}
+      >
         {/* Dim Backdrop - Clicking anywhere outside closes the popup */}
         <div
           className="fixed inset-0 bg-black/85 backdrop-blur-md transition-opacity cursor-pointer"
           onClick={onClose}
         />
 
-        {/* 1. FIXED SCREEN-CORNER CLOSE BUTTON (Fixed to Viewport, NEVER cut off by any modal size) */}
-        <button
-          onClick={onClose}
-          className="fixed top-4 right-4 sm:top-6 sm:right-8 z-[300] px-4 py-2 rounded-full bg-rose-600 hover:bg-rose-700 active:scale-90 text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-[0_10px_25px_rgba(225,29,72,0.6)] border-2 border-white transition-all cursor-pointer"
-          title="Close Window (Esc)"
-        >
-          <i className="fa-solid fa-xmark text-base" />
-          <span>CLOSE (✕)</span>
-        </button>
-
         {/* Modal Window Container */}
-        <div className="relative w-full max-w-4xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden z-10 my-auto flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-150">
+        <div className="relative w-full max-w-4xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden z-10 flex flex-col max-h-[92dvh] animate-in fade-in zoom-in-95 duration-150">
           
-          {/* Header Bar */}
-          <div className="px-4 py-3 sm:px-6 sm:py-3.5 bg-slate-50 dark:bg-[#050b18] border-b border-slate-200 dark:border-white/10 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-techla-50 dark:bg-techla-500/20 text-techla-600 dark:text-cyan-400">
+          {/* Sticky Header Bar (ALWAYS visible above Navbar on Mobile & Desktop) */}
+          <div className="px-4 py-3 sm:px-6 sm:py-3.5 bg-slate-50 dark:bg-[#050b18] border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-techla-50 dark:bg-techla-500/20 text-techla-600 dark:text-cyan-400 truncate max-w-[130px] sm:max-w-none">
                 {category}
               </span>
               <span className="text-slate-300 dark:text-slate-600">/</span>
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-300 truncate max-w-[200px]">
+              <span className="text-xs font-bold text-slate-700 dark:text-slate-300 truncate max-w-[90px] sm:max-w-[200px]">
                 {brand}
               </span>
             </div>
 
-            {/* In-Modal Close Button */}
+            {/* Prominent In-Modal Close / Dismiss Button */}
             <button
               onClick={onClose}
-              className="px-3 py-1 rounded-xl bg-slate-200 dark:bg-white/10 hover:bg-rose-500 hover:text-white text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/20 text-xs font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 active:scale-95"
+              aria-label="Close product details"
             >
-              <i className="fa-solid fa-xmark" />
+              <i className="fa-solid fa-xmark text-sm" />
               <span>Dismiss</span>
             </button>
           </div>
@@ -255,7 +261,7 @@ export default function ProductDetailModal({ product, onClose }) {
                     }`}
                   >
                     <i className="fa-solid fa-bolt text-sm text-amber-300" />
-                    <span>{product.inStock === false ? 'Out of Stock' : '⚡ Buy Now / Place Order'}</span>
+                    <span>{product.inStock === false ? 'Out of Stock' : 'Buy Now / Place Order'}</span>
                   </button>
 
                   {/* SENSE.LK STYLE ADD TO CART - Shows "Added to Cart" Toast Feedback */}
@@ -469,4 +475,8 @@ export default function ProductDetailModal({ product, onClose }) {
       )}
     </>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modalContent, document.body)
+    : modalContent;
 }

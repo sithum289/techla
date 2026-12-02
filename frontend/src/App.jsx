@@ -62,7 +62,7 @@ function StoreLayout({ children, searchQuery, onSearchChange, onSelectCategory }
 
       {/* Main Container - Padded below fixed Navbar so content is NEVER clipped */}
       <div className="pt-[64px] sm:pt-[108px] flex-1">
-        <main className="relative z-10">{children}</main>
+        <main className="relative">{children}</main>
       </div>
 
       {/* Footer */}

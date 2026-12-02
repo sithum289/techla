@@ -460,7 +460,7 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
           )}
           
           <div className="text-[11px] font-black uppercase tracking-wider text-slate-400 pt-1">
-            Sense.lk Style Store Categories
+            Store Categories
           </div>
           <button
             onClick={() => handleCategoryClick('all')}
