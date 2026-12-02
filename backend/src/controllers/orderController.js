@@ -51,28 +51,38 @@ exports.createOrder = async (req, res) => {
       return res.status(400).json({ error: 'Invalid payment method selected' });
     }
 
-    // Validate each order item and recompute safe total
+    // Validate each order item and verify real prices from Database (prevents price tampering!)
+    const productIds = items.map((i) => i.productId).filter(Boolean);
+    const dbProducts = productIds.length > 0
+      ? await prisma.product.findMany({
+          where: { id: { in: productIds } },
+          select: { id: true, title: true, price: true },
+        })
+      : [];
+    const productMap = new Map(dbProducts.map((p) => [p.id, p]));
+
     let computedTotal = 0;
     const sanitizedItems = [];
     for (const item of items) {
-      const title = String(item.title || '').trim();
-      const price = Number(item.price);
+      const dbProd = item.productId ? productMap.get(item.productId) : null;
+      const title = dbProd ? dbProd.title : String(item.title || '').trim();
+      // Always trust the real Database price when the product exists in DB
+      const price = dbProd ? Number(dbProd.price) : Number(item.price);
       const quantity = Number(item.quantity);
       if (!title || !Number.isFinite(price) || price < 0 || !Number.isInteger(quantity) || quantity < 1) {
         return res.status(400).json({ error: 'Invalid product item, price, or quantity in order' });
       }
       computedTotal += price * quantity;
       sanitizedItems.push({
-        productId: item.productId || null,
+        productId: dbProd ? dbProd.id : null,
         title,
         price,
         quantity,
       });
     }
 
-    const finalTotal = Number.isFinite(Number(totalAmount)) && Number(totalAmount) >= 0
-      ? Number(totalAmount)
-      : computedTotal;
+    // Always use server-computed totalAmount so client cannot tamper with order total
+    const finalTotal = computedTotal;
 
     const userId = req.user ? req.user.id : null;
 

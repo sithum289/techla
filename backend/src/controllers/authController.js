@@ -131,10 +131,21 @@ exports.googleLogin = async (req, res) => {
     }
 
     const payload = await googleVerifyRes.json();
-    const { sub: googleId, email, name, picture } = payload;
+    const { sub: googleId, email: rawEmail, name, picture, aud, email_verified } = payload;
 
-    if (!email) {
-      return res.status(400).json({ error: 'No email found in Google account' });
+    // Security Check 1: Verify Google token was issued specifically for Techla's Google Client ID
+    const expectedClientId =
+      process.env.GOOGLE_CLIENT_ID ||
+      '996050949395-spfcg1ku7llkdcpo1favluca81tn5liu.apps.googleusercontent.com';
+    if (aud !== expectedClientId) {
+      return res.status(401).json({ error: 'Invalid Google token audience' });
+    }
+
+    // Security Check 2: Require verified Google email
+    const isEmailVerified = email_verified === true || email_verified === 'true';
+    const email = rawEmail ? String(rawEmail).trim().toLowerCase() : '';
+    if (!email || !isEmailVerified) {
+      return res.status(400).json({ error: 'Verified email is required for Google sign-in' });
     }
 
     // Check if user already exists
