@@ -11,6 +11,7 @@ const orderRoutes = require('./routes/orders');
 const productRoutes = require('./routes/products');
 const settingsRoutes = require('./routes/settings');
 const categoryRoutes = require('./routes/categories');
+const reviewRoutes = require('./routes/reviews');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -83,6 +84,10 @@ app.use('/api/orders', (req, res, next) => {
   if (req.method === 'POST') return orderLimiter(req, res, next);
   return next();
 });
+app.use('/api/reviews', (req, res, next) => {
+  if (req.method === 'POST') return orderLimiter(req, res, next);
+  return next();
+});
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
@@ -115,6 +120,7 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/categories', categoryRoutes);
+app.use('/api/reviews', reviewRoutes);
 
 app.get('/', (req, res) => {
   res.json({ message: 'Techla API is running...' });

@@ -406,6 +406,165 @@ exports.updateStoreCard = async (req, res) => {
   }
 };
 
+// Default Demo Seasonal Banners (1920x600 Desktop + 16:9 Mobile — Auto-seeded once until Admin edits/replaces/deletes them)
+const DEFAULT_HERO_BANNERS = {
+  banners: [
+    {
+      id: 'demo-festive-sale',
+      title: 'Seasonal Mega Sale — Up to 30% OFF',
+      image: '/banners/demo-festive-sale-desktop.jpg',
+      mobileImage: '/banners/demo-festive-sale.jpg',
+      linkUrl: '/catalog',
+      active: true,
+      order: 1,
+    },
+    {
+      id: 'demo-smart-devices',
+      title: 'Next-Gen Smart Devices — Official Barcode Warranty',
+      image: '/banners/demo-smart-devices-desktop.jpg',
+      mobileImage: '/banners/demo-smart-devices.jpg',
+      linkUrl: '/catalog/smart-devices',
+      active: true,
+      order: 2,
+    },
+    {
+      id: 'demo-home-appliances',
+      title: 'Upgrade Your Home — Inverter Appliances & Smart TVs',
+      image: '/banners/demo-home-appliances-desktop.jpg',
+      mobileImage: '/banners/demo-home-appliances.jpg',
+      linkUrl: '/catalog/home-appliances',
+      active: true,
+      order: 3,
+    },
+  ],
+  showDefaultSlide: true,
+};
+
+/**
+ * Public: Get Hero Banner Carousel Slides (Singer.lk Style Seasonal Banners)
+ */
+exports.getHeroBanners = async (req, res) => {
+  try {
+    const cached = getCache('banners:hero');
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      res.setHeader('X-Cache', 'HIT');
+      return res.json(cached);
+    }
+
+    let record = await prisma.category.findUnique({
+      where: { slug: 'system-hero-banners' },
+    });
+
+    // Auto-seed demo seasonal banners on first run so the slider works out-of-the-box
+    // (Admin can edit, hide, reorder, or delete any of them from Admin Dashboard -> Hero Banners)
+    if (!record) {
+      record = await prisma.category.create({
+        data: {
+          slug: 'system-hero-banners',
+          name: 'SYSTEM HERO BANNERS',
+          icon: 'fa-images',
+          order: 999,
+          columns: DEFAULT_HERO_BANNERS,
+        },
+      });
+    } else if (
+      record.columns &&
+      Array.isArray(record.columns.banners) &&
+      record.columns.banners.length > 0 &&
+      record.columns.banners.every(
+        (b) => typeof b.image === 'string' && /^\/banners\/demo-[a-z-]+\.jpg$/.test(b.image) && !b.mobileImage
+      )
+    ) {
+      // Seamless one-time upgrade from initial 16:9-only demo seed to Desktop (1920x600) + Mobile (16:9) paired demo slides
+      const upgradedBanners = record.columns.banners.map((b) => ({
+        ...b,
+        mobileImage: b.image,
+        image: b.image.replace(/\.jpg$/, '-desktop.jpg'),
+      }));
+      const upgradedPayload = {
+        banners: upgradedBanners,
+        showDefaultSlide: Boolean(record.columns.showDefaultSlide),
+      };
+      record = await prisma.category.update({
+        where: { slug: 'system-hero-banners' },
+        data: { columns: upgradedPayload },
+      });
+    }
+
+    let payload = DEFAULT_HERO_BANNERS;
+    if (record && record.columns) {
+      if (Array.isArray(record.columns)) {
+        payload = { banners: record.columns, showDefaultSlide: false };
+      } else if (typeof record.columns === 'object') {
+        payload = {
+          banners: Array.isArray(record.columns.banners) ? record.columns.banners : [],
+          showDefaultSlide: Boolean(record.columns.showDefaultSlide),
+        };
+      }
+    }
+
+    setCache('banners:hero', payload, 60000);
+    res.setHeader('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    res.json(payload);
+  } catch (error) {
+    console.error('Fetch hero banners error:', error);
+    res.status(500).json({ error: 'Failed to fetch hero banners' });
+  }
+};
+
+/**
+ * Admin: Save / Update Hero Banner Carousel Slides
+ */
+exports.updateHeroBanners = async (req, res) => {
+  try {
+    const { banners, showDefaultSlide } = req.body;
+    if (!Array.isArray(banners)) {
+      return res.status(400).json({ error: 'banners must be an array' });
+    }
+
+    const cleanedBanners = banners
+      .filter((b) => b && typeof b.image === 'string' && b.image.trim().length > 0)
+      .map((b, idx) => ({
+        id: b.id || `banner-${Date.now()}-${idx}`,
+        title: String(b.title || `Promo Banner ${idx + 1}`).trim().slice(0, 120),
+        image: b.image.trim(),
+        mobileImage: typeof b.mobileImage === 'string' ? b.mobileImage.trim() : '',
+        linkUrl: typeof b.linkUrl === 'string' ? b.linkUrl.trim() : '',
+        active: b.active !== false,
+        order: idx + 1,
+      }));
+
+    const payload = {
+      banners: cleanedBanners,
+      showDefaultSlide: Boolean(showDefaultSlide),
+    };
+
+    await prisma.category.upsert({
+      where: { slug: 'system-hero-banners' },
+      update: {
+        name: 'SYSTEM HERO BANNERS',
+        icon: 'fa-images',
+        order: 999,
+        columns: payload,
+      },
+      create: {
+        slug: 'system-hero-banners',
+        name: 'SYSTEM HERO BANNERS',
+        icon: 'fa-images',
+        order: 999,
+        columns: payload,
+      },
+    });
+
+    invalidateCache('banners:');
+    res.json(payload);
+  } catch (error) {
+    console.error('Update hero banners error:', error);
+    res.status(500).json({ error: 'Failed to save hero banners' });
+  }
+};
+
 /**
  * Public: Get all active categories with their columns & accessories
  */
@@ -420,9 +579,10 @@ exports.getAllCategories = async (req, res) => {
 
     let categories = await prisma.category.findMany({
       where: {
-        NOT: {
-          slug: { startsWith: 'card-' },
-        },
+        AND: [
+          { NOT: { slug: { startsWith: 'card-' } } },
+          { NOT: { slug: { startsWith: 'system-' } } },
+        ],
       },
       orderBy: { order: 'asc' },
     });
@@ -436,9 +596,10 @@ exports.getAllCategories = async (req, res) => {
       }
       categories = await prisma.category.findMany({
         where: {
-          NOT: {
-            slug: { startsWith: 'card-' },
-          },
+          AND: [
+            { NOT: { slug: { startsWith: 'card-' } } },
+            { NOT: { slug: { startsWith: 'system-' } } },
+          ],
         },
         orderBy: { order: 'asc' },
       });

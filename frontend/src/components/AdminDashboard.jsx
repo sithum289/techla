@@ -13,7 +13,7 @@ export default function AdminDashboard() {
   const { user, token, isAdmin, loading: authLoading } = useAuth();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState('products'); // 'products' | 'categories' | 'orders' | 'users' | 'quotation' | 'settings'
+  const [activeTab, setActiveTab] = useState('products'); // 'products' | 'banners' | 'categories' | 'orders' | 'users' | 'quotation' | 'settings'
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [categoriesList, setCategoriesList] = useState([]);
@@ -23,6 +23,25 @@ export default function AdminDashboard() {
   const [selectedFormCardKey, setSelectedFormCardKey] = useState('smart-devices');
   const [selectedFilterCardKey, setSelectedFilterCardKey] = useState('all');
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
+
+  // Hero Banners (Singer.lk Style Seasonal Carousel) State
+  const [heroBanners, setHeroBanners] = useState([]);
+  const [showDefaultBannerSlide, setShowDefaultBannerSlide] = useState(false);
+  const [savingBanners, setSavingBanners] = useState(false);
+  const [bannerMsg, setBannerMsg] = useState({ type: '', text: '' });
+  const [editingBannerId, setEditingBannerId] = useState(null);
+  const [newBannerTitle, setNewBannerTitle] = useState('');
+  const [newBannerImage, setNewBannerImage] = useState('');
+  const [newBannerMobileImage, setNewBannerMobileImage] = useState('');
+  const [newBannerLinkUrl, setNewBannerLinkUrl] = useState('/catalog');
+  const [compressingBanner, setCompressingBanner] = useState(false);
+  const [compressingMobileBanner, setCompressingMobileBanner] = useState(false);
+
+  // Orders Filter & Reviews Moderation State
+  const [orderStatusFilter, setOrderStatusFilter] = useState('ALL');
+  const [reviewsList, setReviewsList] = useState([]);
+  const [reviewStatusFilter, setReviewStatusFilter] = useState('ALL');
+  const [updatingReviewId, setUpdatingReviewId] = useState(null);
   const [usersList, setUsersList] = useState([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -127,9 +146,376 @@ export default function AdminDashboard() {
       fetchSettings();
       fetchCategories();
       fetchStoreCards();
+      fetchHeroBanners();
+      fetchReviewsAdmin();
       fetchUsers();
     }
   }, [token, isAdmin]);
+
+  const fetchReviewsAdmin = async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/reviews/admin`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setReviewsList(Array.isArray(data) ? data : []);
+      }
+    } catch (err) {
+      console.error('Failed to fetch reviews:', err);
+    }
+  };
+
+  const handleUpdateReviewStatus = async (reviewId, newStatus) => {
+    setUpdatingReviewId(reviewId);
+    try {
+      const res = await fetch(`${API_BASE_URL}/reviews/${reviewId}/status`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ status: newStatus }),
+      });
+      if (res.ok) {
+        invalidateClientCache('ratings-summary');
+        await fetchReviewsAdmin();
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        alert(errData.error || 'Failed to update review status');
+      }
+    } catch (err) {
+      console.error('Update review status error:', err);
+    } finally {
+      setUpdatingReviewId(null);
+    }
+  };
+
+  const handleDeleteReview = async (reviewId) => {
+    if (!window.confirm('Delete this customer review permanently?')) return;
+    setUpdatingReviewId(reviewId);
+    try {
+      const res = await fetch(`${API_BASE_URL}/reviews/${reviewId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        invalidateClientCache('ratings-summary');
+        await fetchReviewsAdmin();
+      }
+    } catch (err) {
+      console.error('Delete review error:', err);
+    } finally {
+      setUpdatingReviewId(null);
+    }
+  };
+
+  const getOrderStatusBadge = (status) => {
+    const map = {
+      PENDING: {
+        label: 'Pending',
+        icon: 'fa-clock',
+        cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30',
+      },
+      CONFIRMED: {
+        label: 'Confirmed',
+        icon: 'fa-circle-check',
+        cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30',
+      },
+      PROCESSING: {
+        label: 'Processing',
+        icon: 'fa-gears',
+        cls: 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/30',
+      },
+      SHIPPED: {
+        label: 'Shipped',
+        icon: 'fa-truck-fast',
+        cls: 'bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/30',
+      },
+      DELIVERED: {
+        label: 'Delivered / Completed',
+        icon: 'fa-box-open',
+        cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+      },
+      CANCELLED: {
+        label: 'Cancelled',
+        icon: 'fa-circle-xmark',
+        cls: 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30',
+      },
+    };
+    return map[status] || map.PENDING;
+  };
+
+  const buildOrderWhatsAppMessage = (order) => {
+    const shortId = order.id.slice(0, 8).toUpperCase();
+    const origin = window.location.origin || 'https://techla.lk';
+    const cleanPhoneParam = String(order.customerPhone || '').replace(/\s+/g, '');
+    const trackUrl = `${origin}/track-order?orderId=${shortId}&phone=${encodeURIComponent(cleanPhoneParam)}`;
+
+    const rawName = String(order.customerName || 'Customer').trim();
+    const customerDisplayName = rawName.charAt(0).toUpperCase() + rawName.slice(1);
+    const itemsSummary = (order.items || [])
+      .map((i) => `${i.quantity}x ${i.title}`)
+      .join(', ');
+    const totalFormatted = `LKR ${Number(order.totalAmount || 0).toLocaleString()}`;
+
+    const statusDescriptions = {
+      PENDING: 'Pending Confirmation',
+      CONFIRMED: 'Order Confirmed',
+      PROCESSING: 'Processing & Packing',
+      SHIPPED: 'Shipped / Out for Delivery',
+      DELIVERED: 'Delivered / Completed',
+      CANCELLED: 'Cancelled',
+    };
+    const friendlyStatus = statusDescriptions[order.status] || order.status;
+
+    const lines =
+      order.status === 'DELIVERED'
+        ? [
+            'TECHLA (PVT) LTD - Order Delivered',
+            '',
+            `Dear ${customerDisplayName},`,
+            'Thank you for shopping with TECHLA.LK! Your order has been delivered.',
+            '',
+            `Order ID: #${shortId}`,
+            ...(itemsSummary ? [`Item: ${itemsSummary}`] : []),
+            `Total: ${totalFormatted}`,
+            `Status: ${friendlyStatus}`,
+            '',
+            'Please share your 1-5 Star Rating & Review here:',
+            trackUrl,
+            '',
+            'Thank you,',
+            'TECHLA.LK',
+          ]
+        : [
+            'TECHLA (PVT) LTD - Order Status Update',
+            '',
+            `Dear ${customerDisplayName},`,
+            '',
+            `Order ID: #${shortId}`,
+            ...(itemsSummary ? [`Item: ${itemsSummary}`] : []),
+            `Total: ${totalFormatted}`,
+            `Status: ${friendlyStatus}`,
+            '',
+            'Track your order live here:',
+            trackUrl,
+            '',
+            'Thank you,',
+            'TECHLA.LK',
+          ];
+
+    return lines.join('\r\n');
+  };
+
+  const sendWhatsAppOrderUpdate = (order) => {
+    const rawDigits = String(order.customerPhone || '').replace(/\D/g, '');
+    const waPhone = rawDigits.startsWith('0')
+      ? `94${rawDigits.slice(1)}`
+      : rawDigits.startsWith('94')
+      ? rawDigits
+      : `94${rawDigits}`;
+
+    const rawMsg = buildOrderWhatsAppMessage(order);
+    const isMobile = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent || '');
+    const waBase = isMobile ? 'https://api.whatsapp.com/send' : 'https://web.whatsapp.com/send';
+
+    // Also copy formatted multi-line text to clipboard as instant backup
+    navigator.clipboard?.writeText(rawMsg).catch(() => {});
+
+    window.open(
+      `${waBase}?phone=${waPhone}&text=${encodeURIComponent(rawMsg)}`,
+      '_blank'
+    );
+  };
+
+  const fetchHeroBanners = async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/categories/banners`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) {
+          setHeroBanners(data);
+          setShowDefaultBannerSlide(false);
+        } else if (data && typeof data === 'object') {
+          setHeroBanners(Array.isArray(data.banners) ? data.banners : []);
+          setShowDefaultBannerSlide(Boolean(data.showDefaultSlide));
+        }
+      }
+    } catch (err) {
+      console.error('Failed to fetch hero banners:', err);
+    }
+  };
+
+  const saveBannersToServer = async (nextBanners, nextShowDefault, successText = 'Hero banners saved!') => {
+    setSavingBanners(true);
+    setBannerMsg({ type: '', text: '' });
+    try {
+      const res = await fetch(`${API_BASE_URL}/categories/banners`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          banners: nextBanners,
+          showDefaultSlide: nextShowDefault,
+        }),
+      });
+      if (res.ok) {
+        const saved = await res.json();
+        setHeroBanners(Array.isArray(saved.banners) ? saved.banners : nextBanners);
+        setShowDefaultBannerSlide(Boolean(saved.showDefaultSlide));
+        invalidateClientCache('banners');
+        setBannerMsg({ type: 'success', text: successText });
+        return true;
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setBannerMsg({ type: 'error', text: errData.error || 'Failed to save banners' });
+        return false;
+      }
+    } catch (err) {
+      console.error('Save hero banners error:', err);
+      setBannerMsg({ type: 'error', text: 'Network error while saving hero banners.' });
+      return false;
+    } finally {
+      setSavingBanners(false);
+    }
+  };
+
+  const handleDesktopBannerUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCompressingBanner(true);
+    setBannerMsg({ type: '', text: '' });
+    try {
+      const optimized = await compressAndOptimizeImage(file, 1920, 700, 0.86);
+      setNewBannerImage(optimized.dataUrl);
+      setBannerMsg({
+        type: 'success',
+        text: `Desktop banner optimized (${optimized.originalSizeKB}KB → ${optimized.compressedSizeKB}KB WebP)`,
+      });
+    } catch (err) {
+      console.error('Banner optimization error:', err);
+      setBannerMsg({ type: 'error', text: 'Failed to optimize banner image. Please try another file.' });
+    } finally {
+      setCompressingBanner(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleMobileBannerUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCompressingMobileBanner(true);
+    setBannerMsg({ type: '', text: '' });
+    try {
+      const optimized = await compressAndOptimizeImage(file, 960, 600, 0.85);
+      setNewBannerMobileImage(optimized.dataUrl);
+      setBannerMsg({
+        type: 'success',
+        text: `Mobile banner optimized (${optimized.originalSizeKB}KB → ${optimized.compressedSizeKB}KB WebP)`,
+      });
+    } catch (err) {
+      console.error('Mobile banner optimization error:', err);
+      setBannerMsg({ type: 'error', text: 'Failed to optimize mobile banner image.' });
+    } finally {
+      setCompressingMobileBanner(false);
+      e.target.value = '';
+    }
+  };
+
+  const resetBannerForm = () => {
+    setEditingBannerId(null);
+    setNewBannerTitle('');
+    setNewBannerImage('');
+    setNewBannerMobileImage('');
+    setNewBannerLinkUrl('/catalog');
+  };
+
+  const handleBannerFormSubmit = async (e) => {
+    e.preventDefault();
+    if (!newBannerImage.trim()) {
+      setBannerMsg({ type: 'error', text: 'Please upload a Desktop Banner image or paste an image URL.' });
+      return;
+    }
+
+    let nextBanners;
+    if (editingBannerId) {
+      nextBanners = heroBanners.map((b) =>
+        b.id === editingBannerId
+          ? {
+              ...b,
+              title: newBannerTitle.trim() || b.title || 'Seasonal Promo Banner',
+              image: newBannerImage.trim(),
+              mobileImage: newBannerMobileImage.trim(),
+              linkUrl: newBannerLinkUrl.trim(),
+            }
+          : b
+      );
+    } else {
+      const newSlide = {
+        id: `banner-${Date.now()}`,
+        title: newBannerTitle.trim() || `Seasonal Banner ${heroBanners.length + 1}`,
+        image: newBannerImage.trim(),
+        mobileImage: newBannerMobileImage.trim(),
+        linkUrl: newBannerLinkUrl.trim(),
+        active: true,
+        order: heroBanners.length + 1,
+      };
+      nextBanners = [...heroBanners, newSlide];
+    }
+
+    const ok = await saveBannersToServer(
+      nextBanners,
+      showDefaultBannerSlide,
+      editingBannerId ? 'Banner slide updated successfully!' : 'New seasonal banner slide published!'
+    );
+    if (ok) resetBannerForm();
+  };
+
+  const handleEditBanner = (banner) => {
+    setEditingBannerId(banner.id);
+    setNewBannerTitle(banner.title || '');
+    setNewBannerImage(banner.image || '');
+    setNewBannerMobileImage(banner.mobileImage || '');
+    setNewBannerLinkUrl(banner.linkUrl || '');
+    setBannerMsg({ type: '', text: '' });
+  };
+
+  const handleDeleteBanner = async (banner) => {
+    if (!window.confirm(`Delete banner slide "${banner.title}"?`)) return;
+    const nextBanners = heroBanners.filter((b) => b.id !== banner.id);
+    if (editingBannerId === banner.id) resetBannerForm();
+    await saveBannersToServer(nextBanners, showDefaultBannerSlide, 'Banner slide deleted.');
+  };
+
+  const handleToggleBannerActive = async (bannerId) => {
+    const nextBanners = heroBanners.map((b) =>
+      b.id === bannerId ? { ...b, active: b.active === false } : b
+    );
+    await saveBannersToServer(nextBanners, showDefaultBannerSlide, 'Banner visibility updated.');
+  };
+
+  const handleMoveBanner = async (index, direction) => {
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= heroBanners.length) return;
+    const nextBanners = [...heroBanners];
+    const [moved] = nextBanners.splice(index, 1);
+    nextBanners.splice(targetIndex, 0, moved);
+    await saveBannersToServer(nextBanners, showDefaultBannerSlide, 'Banner slide order updated.');
+  };
+
+  const handleToggleDefaultBannerSlide = async () => {
+    const nextVal = !showDefaultBannerSlide;
+    await saveBannersToServer(
+      heroBanners,
+      nextVal,
+      nextVal
+        ? 'Default TECHLA hero will also appear in the slider.'
+        : 'Slider now shows only your custom seasonal banners (when active).'
+    );
+  };
 
   const fetchStoreCards = async () => {
     try {
@@ -627,6 +1013,19 @@ export default function AdminDashboard() {
               <span>Products ({products.length})</span>
             </button>
 
+            {/* HERO BANNERS CAROUSEL MANAGER TAB (SINGER.LK STYLE) */}
+            <button
+              onClick={() => setActiveTab('banners')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+                activeTab === 'banners'
+                  ? 'bg-techla-600 text-white shadow-md shadow-techla-500/20'
+                  : 'bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+              }`}
+            >
+              <i className="fa-solid fa-images" />
+              <span>Hero Banners ({heroBanners.length})</span>
+            </button>
+
             {/* CATEGORIES & ACCESSORIES MANAGER TAB */}
             <button
               onClick={() => setActiveTab('categories')}
@@ -650,6 +1049,27 @@ export default function AdminDashboard() {
             >
               <i className="fa-solid fa-bag-shopping" />
               <span>Orders ({orders.length})</span>
+            </button>
+
+            {/* CUSTOMER REVIEWS & FEEDBACK APPROVAL TAB */}
+            <button
+              onClick={() => {
+                setActiveTab('reviews');
+                fetchReviewsAdmin();
+              }}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+                activeTab === 'reviews'
+                  ? 'bg-techla-600 text-white shadow-md shadow-techla-500/20'
+                  : 'bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+              }`}
+            >
+              <i className="fa-solid fa-star" />
+              <span>Reviews ({reviewsList.length})</span>
+              {reviewsList.filter((r) => r.status === 'PENDING').length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black leading-none">
+                  {reviewsList.filter((r) => r.status === 'PENDING').length} New
+                </span>
+              )}
             </button>
 
             {/* REGISTERED CUSTOMERS / USERS TAB */}
@@ -1909,108 +2329,357 @@ export default function AdminDashboard() {
 
         {/* ==================== TAB 3: ORDERS ==================== */}
         {activeTab === 'orders' && (
-          <div className="space-y-3.5">
-            {orders.length === 0 ? (
+          <div className="space-y-4">
+            {/* Order Status Filter Bar */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+              {['ALL', 'PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map((st) => {
+                const count = st === 'ALL' ? orders.length : orders.filter((o) => o.status === st).length;
+                const isSelected = orderStatusFilter === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setOrderStatusFilter(st)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                      isSelected
+                        ? 'bg-techla-600 text-white shadow-md shadow-techla-500/20'
+                        : 'bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:border-techla-500/40'
+                    }`}
+                  >
+                    <span>{st === 'ALL' ? 'All Orders' : st === 'DELIVERED' ? 'Delivered / Completed' : st}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                        isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-500'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {orders.filter((o) => orderStatusFilter === 'ALL' || o.status === orderStatusFilter).length === 0 ? (
               <div className="p-10 text-center rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 text-slate-400">
                 <i className="fa-solid fa-box-open text-3xl mb-2" />
-                <h4 className="font-bold text-sm">No orders yet</h4>
-                <p className="text-xs mt-0.5">When customers place orders, they will show up here.</p>
+                <h4 className="font-bold text-sm">
+                  {orderStatusFilter === 'ALL' ? 'No orders yet' : `No ${orderStatusFilter} orders`}
+                </h4>
+                <p className="text-xs mt-0.5">When customers place orders, they will show up here with live status tags.</p>
               </div>
             ) : (
-              orders.map((order) => (
-                <div
-                  key={order.id}
-                  className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-white/5 pb-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono text-xs font-bold text-techla-600 dark:text-cyan-400">
-                          #{order.id.slice(0, 8).toUpperCase()}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${
-                            order.userId
-                              ? 'bg-blue-500/10 text-blue-500'
-                              : 'bg-purple-500/10 text-purple-400'
-                          }`}
-                        >
-                          {order.userId ? 'User' : 'Guest'}
-                        </span>
-                      </div>
-                      <p className="text-[10px] text-slate-400 mt-0.5">
-                        {new Date(order.createdAt).toLocaleDateString()} at {new Date(order.createdAt).toLocaleTimeString()}
-                      </p>
-                    </div>
-
-                    <select
-                      value={order.status}
-                      onChange={(e) => handleUpdateStatus(order.id, e.target.value)}
-                      className="text-xs font-bold px-2.5 py-1 rounded-xl border focus:outline-none dark:bg-[#071126]"
+              orders
+                .filter((o) => orderStatusFilter === 'ALL' || o.status === orderStatusFilter)
+                .map((order) => {
+                  const badge = getOrderStatusBadge(order.status);
+                  return (
+                    <div
+                      key={order.id}
+                      className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-3"
                     >
-                      <option value="PENDING">PENDING</option>
-                      <option value="CONFIRMED">CONFIRMED</option>
-                      <option value="PROCESSING">PROCESSING</option>
-                      <option value="SHIPPED">SHIPPED</option>
-                      <option value="DELIVERED">DELIVERED</option>
-                      <option value="CANCELLED">CANCELLED</option>
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
-                    <div>
-                      <span className="text-slate-400 block text-[10px]">Customer:</span>
-                      <p className="font-bold">{order.customerName}</p>
-                      <a href={`tel:${order.customerPhone}`} className="text-techla-600 dark:text-cyan-400 font-bold">
-                        📞 {order.customerPhone}
-                      </a>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 block text-[10px]">Address:</span>
-                      <p className="text-slate-700 dark:text-slate-300">{order.shippingAddress}</p>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 block text-[10px]">Payment Method:</span>
-                      <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
-                        order.paymentMethod === 'cod'
-                          ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
-                          : order.paymentMethod === 'koko'
-                          ? 'bg-violet-500/10 text-violet-600 border border-violet-500/20'
-                          : 'bg-techla-500/10 text-techla-600 dark:text-cyan-400 border border-techla-500/20'
-                      }`}>
-                        {order.paymentMethod?.toUpperCase() || 'COD'}
-                      </span>
-                      {order.paymentReceipt && (
-                        <span className="text-[10px] text-slate-500 block truncate font-mono mt-0.5">
-                          Ref: {order.paymentReceipt}
-                        </span>
-                      )}
-                    </div>
-                    <div>
-                      <span className="text-slate-400 block text-[10px]">Amount:</span>
-                      <p className="font-tech text-sm font-extrabold text-techla-600 dark:text-cyan-400">
-                        LKR {Number(order.totalAmount).toLocaleString()}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="border-t border-slate-100 dark:border-white/5 pt-2">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                      Items ({order.items?.length || 0}):
-                    </span>
-                    <div className="space-y-1">
-                      {order.items?.map((item) => (
-                        <div key={item.id} className="flex justify-between text-xs py-0.5">
-                          <span className="truncate">{item.quantity}x {item.title}</span>
-                          <span className="font-tech font-bold shrink-0 ml-2">
-                            LKR {(item.price * item.quantity).toLocaleString()}
-                          </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 dark:border-white/5 pb-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-black text-techla-600 dark:text-cyan-400">
+                              #{order.id.slice(0, 8).toUpperCase()}
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${badge.cls}`}
+                            >
+                              <i className={`fa-solid ${badge.icon} text-[9px]`} />
+                              <span>{badge.label}</span>
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${
+                                order.userId
+                                  ? 'bg-blue-500/10 text-blue-500'
+                                  : 'bg-purple-500/10 text-purple-400'
+                              }`}
+                            >
+                              {order.userId ? 'Registered User' : 'Guest'}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-400 mt-1">
+                            {new Date(order.createdAt).toLocaleDateString()} at {new Date(order.createdAt).toLocaleTimeString()}
+                          </p>
                         </div>
-                      ))}
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateStatus(order.id, 'DELIVERED')}
+                              className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
+                              title="Mark order as Delivered & unlock customer review"
+                            >
+                              <i className="fa-solid fa-check-double text-[10px]" />
+                              <span>Mark Completed</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => sendWhatsAppOrderUpdate(order)}
+                            className="px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500 text-emerald-700 dark:text-emerald-300 hover:text-white border border-emerald-500/30 text-[11px] font-bold flex items-center gap-1.5 transition-all"
+                            title={
+                              order.status === 'DELIVERED'
+                                ? 'Send WhatsApp Delivery Notice + Verified Feedback Link'
+                                : 'Send WhatsApp Order Tracking Link'
+                            }
+                          >
+                            <i className="fa-brands fa-whatsapp text-xs" />
+                            <span>{order.status === 'DELIVERED' ? 'Send Review Link' : 'WhatsApp Status'}</span>
+                          </button>
+
+                          <select
+                            value={order.status}
+                            onChange={(e) => handleUpdateStatus(order.id, e.target.value)}
+                            className="text-xs font-bold px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-white/15 focus:outline-none focus:border-techla-500 dark:bg-[#0c1a36]"
+                          >
+                            <option value="PENDING">PENDING</option>
+                            <option value="CONFIRMED">CONFIRMED</option>
+                            <option value="PROCESSING">PROCESSING</option>
+                            <option value="SHIPPED">SHIPPED</option>
+                            <option value="DELIVERED">DELIVERED (COMPLETED)</option>
+                            <option value="CANCELLED">CANCELLED</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Customer:</span>
+                          <p className="font-bold">{order.customerName}</p>
+                          <a href={`tel:${order.customerPhone}`} className="text-techla-600 dark:text-cyan-400 font-bold">
+                            📞 {order.customerPhone}
+                          </a>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Address:</span>
+                          <p className="text-slate-700 dark:text-slate-300">{order.shippingAddress}</p>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Payment Method:</span>
+                          <span className={`inline-block px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
+                            order.paymentMethod === 'cod'
+                              ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
+                              : order.paymentMethod === 'koko'
+                              ? 'bg-violet-500/10 text-violet-600 border border-violet-500/20'
+                              : 'bg-techla-500/10 text-techla-600 dark:text-cyan-400 border border-techla-500/20'
+                          }`}>
+                            {order.paymentMethod?.toUpperCase() || 'COD'}
+                          </span>
+                          {order.paymentReceipt && (
+                            <span className="text-[10px] text-slate-500 block truncate font-mono mt-0.5">
+                              Ref: {order.paymentReceipt}
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Amount:</span>
+                          <p className="font-tech text-sm font-extrabold text-techla-600 dark:text-cyan-400">
+                            LKR {Number(order.totalAmount).toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="border-t border-slate-100 dark:border-white/5 pt-2">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                          Items ({order.items?.length || 0}):
+                        </span>
+                        <div className="space-y-1">
+                          {order.items?.map((item) => (
+                            <div key={item.id} className="flex justify-between text-xs py-0.5">
+                              <span className="truncate">{item.quantity}x {item.title}</span>
+                              <span className="font-tech font-bold shrink-0 ml-2">
+                                LKR {(item.price * item.quantity).toLocaleString()}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     </div>
-                  </div>
+                  );
+                })
+            )}
+          </div>
+        )}
+
+        {/* ==================== TAB: CUSTOMER REVIEWS APPROVAL ==================== */}
+        {activeTab === 'reviews' && (
+          <div className="space-y-5 animate-in fade-in duration-200">
+            <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 text-[10px] font-black uppercase tracking-wider mb-1.5">
+                  <i className="fa-solid fa-shield-check" />
+                  <span>Verified Buyer Moderation</span>
                 </div>
-              ))
+                <h2 className="text-lg font-black text-slate-900 dark:text-white font-heading">
+                  Customer Product Feedback & Approval
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Only customers whose orders are marked <strong>DELIVERED</strong> can submit feedback. Reviews stay hidden until you click <strong>Approve & Publish</strong> — once approved, they appear directly under the ordered product!
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={fetchReviewsAdmin}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-techla-600 hover:text-white text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors flex items-center gap-2 shrink-0 self-start sm:self-center"
+              >
+                <i className="fa-solid fa-rotate" />
+                <span>Refresh</span>
+              </button>
+            </div>
+
+            {/* Filter Pills */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+              {[
+                { key: 'ALL', label: 'All Reviews' },
+                { key: 'PENDING', label: 'Pending Approval' },
+                { key: 'APPROVED', label: 'Approved (Live)' },
+                { key: 'REJECTED', label: 'Rejected / Hidden' },
+              ].map((tab) => {
+                const count =
+                  tab.key === 'ALL'
+                    ? reviewsList.length
+                    : reviewsList.filter((r) => r.status === tab.key).length;
+                const active = reviewStatusFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setReviewStatusFilter(tab.key)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                      active
+                        ? 'bg-techla-600 text-white shadow-md shadow-techla-500/20'
+                        : 'bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+                    }`}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                        active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-white/10 text-slate-500'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {reviewsList.filter((r) => reviewStatusFilter === 'ALL' || r.status === reviewStatusFilter).length === 0 ? (
+              <div className="p-10 text-center rounded-3xl bg-white dark:bg-[#071126] border-2 border-dashed border-slate-200 dark:border-white/10 text-slate-400">
+                <i className="fa-solid fa-star text-3xl mb-2 text-amber-400/60" />
+                <h4 className="font-bold text-sm text-slate-700 dark:text-slate-200">
+                  No customer feedback in this category yet
+                </h4>
+                <p className="text-xs mt-1 max-w-md mx-auto">
+                  When an order is marked <strong>DELIVERED</strong>, customers can submit star ratings & comments from <strong>Track / My Orders</strong>, and they will appear here for your approval.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {reviewsList
+                  .filter((r) => reviewStatusFilter === 'ALL' || r.status === reviewStatusFilter)
+                  .map((rev) => {
+                    const isUpdating = updatingReviewId === rev.id;
+                    const statusBadge =
+                      rev.status === 'APPROVED'
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                        : rev.status === 'REJECTED'
+                        ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
+                        : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30';
+
+                    return (
+                      <div
+                        key={rev.id}
+                        className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-3"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${statusBadge}`}>
+                                {rev.status === 'APPROVED'
+                                  ? 'Approved • Live on Product'
+                                  : rev.status === 'REJECTED'
+                                  ? 'Rejected / Hidden'
+                                  : 'Pending Approval'}
+                              </span>
+                              <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold">
+                                ✓ Verified Order #{rev.orderShortId || rev.orderId?.slice(0, 8).toUpperCase()}
+                              </span>
+                              <span className="text-[10px] text-slate-400">
+                                {new Date(rev.createdAt).toLocaleDateString()} {new Date(rev.createdAt).toLocaleTimeString()}
+                              </span>
+                            </div>
+
+                            <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white">
+                              Product: <span className="text-techla-600 dark:text-cyan-400">{rev.productTitle}</span>
+                            </h4>
+
+                            <div className="flex items-center gap-2 text-xs">
+                              <div className="flex items-center gap-0.5 text-amber-400">
+                                {[1, 2, 3, 4, 5].map((star) => (
+                                  <i
+                                    key={star}
+                                    className={`fa-solid fa-star text-xs ${
+                                      star <= Number(rev.rating || 0) ? 'text-amber-400' : 'text-slate-300 dark:text-slate-700'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                              <span className="font-bold text-slate-700 dark:text-slate-200">
+                                {rev.customerName}
+                              </span>
+                              {rev.customerPhone && (
+                                <span className="text-slate-400 text-[11px]">({rev.customerPhone})</span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {rev.status !== 'APPROVED' && (
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                onClick={() => handleUpdateReviewStatus(rev.id, 'APPROVED')}
+                                className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50"
+                              >
+                                <i className="fa-solid fa-check" />
+                                <span>Approve & Publish</span>
+                              </button>
+                            )}
+                            {rev.status !== 'REJECTED' && (
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                onClick={() => handleUpdateReviewStatus(rev.id, 'REJECTED')}
+                                className="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-700 dark:text-amber-300 hover:text-white text-xs font-bold flex items-center gap-1.5 transition-all disabled:opacity-50"
+                              >
+                                <i className="fa-solid fa-eye-slash" />
+                                <span>{rev.status === 'APPROVED' ? 'Hide' : 'Reject'}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={isUpdating}
+                              onClick={() => handleDeleteReview(rev.id)}
+                              className="w-9 h-9 rounded-xl bg-rose-500/10 hover:bg-rose-500 text-rose-500 hover:text-white transition-colors flex items-center justify-center disabled:opacity-50"
+                              title="Delete Review"
+                            >
+                              <i className="fa-solid fa-trash-can text-xs" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-100 dark:border-white/5 text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                          “{rev.comment}”
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
             )}
           </div>
         )}
@@ -2779,6 +3448,431 @@ export default function AdminDashboard() {
                 )}
               </div>
 
+            </div>
+          </div>
+        )}
+
+        {/* ==================== TAB: HERO BANNERS (SINGER.LK STYLE SLIDER) ==================== */}
+        {activeTab === 'banners' && (
+          <div className="space-y-6 animate-in fade-in duration-200">
+            {/* Header & Default Banner Toggle */}
+            <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div>
+                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-300 text-[10px] font-black uppercase tracking-wider mb-2">
+                  <i className="fa-solid fa-sparkles" />
+                  <span>Seasonal Campaign Slider</span>
+                </div>
+                <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white font-heading">
+                  Home Page Hero Banner Manager
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
+                  Add, reorder, hide, or delete promotional banners (Christmas, Avurudu, Flash Sales, New Arrivals) — slides auto-rotate on the storefront just like Singer.lk. Recommended sizes:{' '}
+                  <span className="font-bold text-slate-700 dark:text-slate-200">Desktop: 1920 × 600 px (16:5)</span>
+                  {' • '}
+                  <span className="font-bold text-slate-700 dark:text-slate-200">Mobile: 900 × 500 px (16:9)</span>.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 shrink-0">
+                <div className="text-xs">
+                  <p className="font-bold text-slate-800 dark:text-slate-100">
+                    Include Default Techla Banner
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Show TECHLA classic hero alongside custom slides
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingBanners}
+                  onClick={handleToggleDefaultBannerSlide}
+                  className={`relative w-12 h-6 rounded-full transition-colors shrink-0 ${
+                    showDefaultBannerSlide ? 'bg-techla-600' : 'bg-slate-300 dark:bg-slate-700'
+                  }`}
+                  aria-label="Toggle default Techla hero slide"
+                >
+                  <span
+                    className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      showDefaultBannerSlide ? 'translate-x-6' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            </div>
+
+            {bannerMsg.text && (
+              <div
+                className={`p-3.5 rounded-2xl border text-xs font-bold flex items-center gap-2 ${
+                  bannerMsg.type === 'error'
+                    ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                    : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
+                }`}
+              >
+                <i
+                  className={`fa-solid ${
+                    bannerMsg.type === 'error' ? 'fa-triangle-exclamation' : 'fa-circle-check'
+                  }`}
+                />
+                <span>{bannerMsg.text}</span>
+              </div>
+            )}
+
+            {/* Add / Edit Banner Slide Form */}
+            <form
+              onSubmit={handleBannerFormSubmit}
+              className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#071126] border-2 border-techla-500/30 shadow-lg space-y-5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-white/10 pb-3">
+                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                  <i className={`fa-solid ${editingBannerId ? 'fa-pen-to-square text-amber-500' : 'fa-plus-circle text-techla-500'}`} />
+                  <span>{editingBannerId ? 'Edit Banner Slide' : 'Add New Seasonal Banner Slide'}</span>
+                </h3>
+                {editingBannerId && (
+                  <button
+                    type="button"
+                    onClick={resetBannerForm}
+                    className="px-3 py-1 rounded-lg bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 text-xs font-bold hover:bg-slate-200 dark:hover:bg-white/20"
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+                {/* Banner Title */}
+                <div>
+                  <label className="block font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                    Campaign / Banner Title (For Admin & SEO Alt Text)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Christmas Mega Sale 2026 — Gift Vouchers & Offers"
+                    value={newBannerTitle}
+                    onChange={(e) => setNewBannerTitle(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-techla-500"
+                  />
+                </div>
+
+                {/* Click Destination Link */}
+                <div>
+                  <label className="block font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-1.5">
+                    Click Action / Destination Link
+                  </label>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      value={
+                        [
+                          '',
+                          '/catalog',
+                          '/catalog/smart-devices',
+                          '/catalog/smart-accessories',
+                          '/catalog/home-appliances',
+                          '/it-solutions',
+                          '#custom-order',
+                        ].includes(newBannerLinkUrl)
+                          ? newBannerLinkUrl
+                          : '__custom__'
+                      }
+                      onChange={(e) => {
+                        if (e.target.value !== '__custom__') {
+                          setNewBannerLinkUrl(e.target.value);
+                        }
+                      }}
+                      className="sm:w-52 px-3 py-2.5 rounded-xl bg-slate-100 dark:bg-[#0d1930] border border-slate-200 dark:border-white/10 text-slate-800 dark:text-white font-semibold"
+                    >
+                      <option value="/catalog">All Products Catalog</option>
+                      <option value="/catalog/smart-devices">Smart Devices</option>
+                      <option value="/catalog/smart-accessories">Smart Accessories</option>
+                      <option value="/catalog/home-appliances">Home Appliances</option>
+                      <option value="/it-solutions">IT Solutions Page</option>
+                      <option value="#custom-order">Custom Order Form</option>
+                      <option value="">No Click Link (Image Only)</option>
+                      <option value="__custom__">Custom URL...</option>
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="/catalog/home-appliances or https://..."
+                      value={newBannerLinkUrl}
+                      onChange={(e) => setNewBannerLinkUrl(e.target.value)}
+                      className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white focus:outline-none focus:border-techla-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Desktop Banner Upload / URL */}
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                      <i className="fa-solid fa-desktop text-techla-500" />
+                      <span>Desktop Banner Image *</span>
+                    </label>
+                    <span className="text-[10px] text-slate-400 font-semibold">Best: 1920 × 600 px (16:5)</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="px-3.5 py-2 rounded-xl bg-techla-600 hover:bg-techla-700 text-white font-bold cursor-pointer inline-flex items-center gap-2 transition-colors shadow-sm">
+                      <i className={`fa-solid ${compressingBanner ? 'fa-spinner fa-spin' : 'fa-cloud-arrow-up'}`} />
+                      <span>{compressingBanner ? 'Optimizing...' : 'Upload Desktop Banner'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleDesktopBannerUpload}
+                        disabled={compressingBanner}
+                        className="hidden"
+                      />
+                    </label>
+                    {newBannerImage && (
+                      <button
+                        type="button"
+                        onClick={() => setNewBannerImage('')}
+                        className="px-2.5 py-2 rounded-xl bg-rose-500/10 text-rose-500 hover:bg-rose-500 hover:text-white font-bold transition-colors"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+
+                  <input
+                    type="text"
+                    placeholder="Or paste image URL (https://...)"
+                    value={newBannerImage.startsWith('data:') ? '' : newBannerImage}
+                    onChange={(e) => setNewBannerImage(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white"
+                  />
+
+                  {newBannerImage && (
+                    <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 aspect-[16/5] bg-slate-900">
+                      <img
+                        src={newBannerImage}
+                        alt="Desktop Banner Preview"
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-black/70 text-white text-[10px] font-bold">
+                        Desktop Preview
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Optional Mobile Banner Upload / URL */}
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                      <i className="fa-solid fa-mobile-screen-button text-emerald-500" />
+                      <span>Mobile Banner Image (Optional)</span>
+                    </label>
+                    <span className="text-[10px] text-slate-400 font-semibold">Best: 900 × 500 px (16:9)</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="px-3.5 py-2 rounded-xl bg-slate-800 dark:bg-white/15 hover:bg-slate-700 text-white font-bold cursor-pointer inline-flex items-center gap-2 transition-colors">
+                      <i className={`fa-solid ${compressingMobileBanner ? 'fa-spinner fa-spin' : 'fa-mobile-screen'}`} />
+                      <span>{compressingMobileBanner ? 'Optimizing...' : 'Upload Mobile Banner'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleMobileBannerUpload}
+                        disabled={compressingMobileBanner}
+                        className="hidden"
+                      />
+                    </label>
+                    {newBannerMobileImage && (
+                      <button
+                        type="button"
+                        onClick={() => setNewBannerMobileImage('')}
+                        className="px-2.5 py-2 rounded-xl bg-rose-500/10 text-rose-500 hover:bg-rose-500 hover:text-white font-bold transition-colors"
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+
+                  <input
+                    type="text"
+                    placeholder="Optional mobile image URL (https://...)"
+                    value={newBannerMobileImage.startsWith('data:') ? '' : newBannerMobileImage}
+                    onChange={(e) => setNewBannerMobileImage(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white"
+                  />
+
+                  {newBannerMobileImage && (
+                    <div className="relative rounded-xl overflow-hidden border border-slate-200 dark:border-white/10 aspect-[16/7] max-w-[260px] bg-slate-900">
+                      <img
+                        src={newBannerMobileImage}
+                        alt="Mobile Banner Preview"
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded bg-black/70 text-white text-[10px] font-bold">
+                        Mobile Preview
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                {editingBannerId && (
+                  <button
+                    type="button"
+                    onClick={resetBannerForm}
+                    className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-slate-200 text-xs font-bold"
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={savingBanners || compressingBanner || compressingMobileBanner}
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-techla-600 to-blue-600 hover:from-techla-500 hover:to-blue-500 text-white text-xs font-black uppercase tracking-wider shadow-lg shadow-techla-500/25 disabled:opacity-50 inline-flex items-center gap-2 transition-all active:scale-95"
+                >
+                  <i className={`fa-solid ${savingBanners ? 'fa-spinner fa-spin' : editingBannerId ? 'fa-floppy-disk' : 'fa-plus'}`} />
+                  <span>
+                    {savingBanners
+                      ? 'Saving...'
+                      : editingBannerId
+                      ? 'Save Banner Changes'
+                      : 'Publish Banner Slide'}
+                  </span>
+                </button>
+              </div>
+            </form>
+
+            {/* Saved Banner Slides List */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                  <i className="fa-solid fa-layer-group text-techla-500" />
+                  <span>Current Slider Pages ({heroBanners.length})</span>
+                </h3>
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {heroBanners.filter((b) => b.active !== false).length} Active on Storefront
+                </span>
+              </div>
+
+              {heroBanners.length === 0 ? (
+                <div className="p-10 rounded-3xl bg-white dark:bg-[#071126] border-2 border-dashed border-slate-200 dark:border-white/10 text-center space-y-2">
+                  <i className="fa-solid fa-images text-4xl text-slate-300 dark:text-slate-600" />
+                  <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                    No Custom Seasonal Banners Added Yet
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                    Your website is currently displaying the default TECHLA Hero Banner. Upload your first Christmas, Avurudu, or Sale banner above to activate the Singer.lk-style carousel!
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-4">
+                  {heroBanners.map((banner, idx) => {
+                    const isActive = banner.active !== false;
+                    return (
+                      <div
+                        key={banner.id || idx}
+                        className={`p-4 rounded-3xl bg-white dark:bg-[#071126] border transition-all flex flex-col lg:flex-row gap-4 items-stretch lg:items-center ${
+                          isActive
+                            ? 'border-slate-200 dark:border-white/10 shadow-sm'
+                            : 'border-dashed border-slate-300 dark:border-white/10 opacity-65'
+                        }`}
+                      >
+                        {/* Slide Preview */}
+                        <div className="relative w-full lg:w-80 shrink-0 rounded-2xl overflow-hidden aspect-[16/5] bg-slate-900 border border-slate-200 dark:border-white/10">
+                          <img
+                            src={banner.image}
+                            alt={banner.title || `Slide ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                          <div className="absolute top-2 left-2 flex items-center gap-1.5">
+                            <span className="px-2 py-0.5 rounded-full bg-black/75 text-white text-[10px] font-black">
+                              Slide #{idx + 1}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-black uppercase ${
+                                isActive
+                                  ? 'bg-emerald-500 text-white'
+                                  : 'bg-slate-600 text-slate-100'
+                              }`}
+                            >
+                              {isActive ? 'Live' : 'Hidden'}
+                            </span>
+                          </div>
+                          {banner.mobileImage && (
+                            <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-techla-600/90 text-white text-[9px] font-bold">
+                              + Mobile Art
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Slide Info */}
+                        <div className="flex-1 min-w-0 space-y-1.5">
+                          <h4 className="text-sm font-black text-slate-900 dark:text-white truncate">
+                            {banner.title || `Promo Banner ${idx + 1}`}
+                          </h4>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 truncate">
+                            <i className="fa-solid fa-link text-[10px] text-techla-500" />
+                            <span>
+                              {banner.linkUrl ? banner.linkUrl : 'No click link (display only)'}
+                            </span>
+                          </p>
+                        </div>
+
+                        {/* Quick Controls */}
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0 || savingBanners}
+                            onClick={() => handleMoveBanner(idx, -1)}
+                            title="Move Slide Left / Earlier"
+                            className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-techla-600 hover:text-white text-slate-700 dark:text-slate-200 disabled:opacity-30 transition-colors flex items-center justify-center"
+                          >
+                            <i className="fa-solid fa-arrow-up text-xs" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === heroBanners.length - 1 || savingBanners}
+                            onClick={() => handleMoveBanner(idx, 1)}
+                            title="Move Slide Right / Later"
+                            className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-techla-600 hover:text-white text-slate-700 dark:text-slate-200 disabled:opacity-30 transition-colors flex items-center justify-center"
+                          >
+                            <i className="fa-solid fa-arrow-down text-xs" />
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={savingBanners}
+                            onClick={() => handleToggleBannerActive(banner.id)}
+                            className={`px-3 h-9 rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 ${
+                              isActive
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-white'
+                                : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500 hover:text-white'
+                            }`}
+                          >
+                            <i className={`fa-solid ${isActive ? 'fa-eye-slash' : 'fa-eye'}`} />
+                            <span>{isActive ? 'Hide' : 'Show'}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={savingBanners}
+                            onClick={() => handleEditBanner(banner)}
+                            className="px-3 h-9 rounded-xl bg-techla-500/15 text-techla-700 dark:text-cyan-300 hover:bg-techla-600 hover:text-white text-xs font-bold transition-colors flex items-center gap-1.5"
+                          >
+                            <i className="fa-solid fa-pen-to-square" />
+                            <span>Edit</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={savingBanners}
+                            onClick={() => handleDeleteBanner(banner)}
+                            className="w-9 h-9 rounded-xl bg-rose-500/10 hover:bg-rose-500 text-rose-500 hover:text-white transition-colors flex items-center justify-center"
+                            title="Delete Slide"
+                          >
+                            <i className="fa-solid fa-trash-can text-xs" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         )}

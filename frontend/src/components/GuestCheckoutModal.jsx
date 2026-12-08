@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../constants/api';
@@ -47,10 +48,10 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
   // Checkout Steps: 1 = Delivery Details, 2 = Payment Method & Bank QR
   const [step, setStep] = useState(1);
 
-  // Form State
-  const [customerName, setCustomerName] = useState(user?.name || '');
-  const [customerPhone, setCustomerPhone] = useState(user?.phone || '');
-  const [customerEmail, setCustomerEmail] = useState(user?.email || '');
+  // Form State (Always starts empty with clean placeholders so customers enter their own delivery details)
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
   const [shippingAddress, setShippingAddress] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -78,13 +79,19 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
   const [error, setError] = useState('');
   const [copiedBank, setCopiedBank] = useState(false);
 
+  // Reset form fields cleanly whenever the checkout modal is closed/reopened
   useEffect(() => {
-    if (user) {
-      if (user.name) setCustomerName(user.name);
-      if (user.phone) setCustomerPhone(user.phone);
-      if (user.email) setCustomerEmail(user.email);
+    if (!isOpen) {
+      setCustomerName('');
+      setCustomerPhone('');
+      setCustomerEmail('');
+      setShippingAddress('');
+      setNotes('');
+      setPaymentReceipt('');
+      setError('');
+      setStep(1);
     }
-  }, [user]);
+  }, [isOpen]);
 
   // Fetch live store payment settings
   useEffect(() => {
@@ -194,6 +201,32 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     )}`;
 
   const activeHotline = settings.paymentHotline || settings.hotlinePhone || '+94 77 123 4567';
+  const cleanWhatsappNum = String(settings.whatsappNumber || '94771234567').replace(/[^0-9]/g, '');
+
+  const buildSlipWhatsAppUrl = () => {
+    const itemsText = checkoutItems
+      .map((i) => `${i.quantity || 1}x ${i.title}`)
+      .join(', ');
+    const methodLabel =
+      paymentMethod === 'helapay'
+        ? 'HelaPay / LankaQR'
+        : paymentMethod === 'koko'
+        ? 'Koko Pay (3x Installments)'
+        : 'Bank Transfer / QR';
+    const lines = [
+      '*TECHLA (PVT) LTD - Payment Slip*',
+      '',
+      `Customer: ${customerName || 'Customer'}`,
+      `Phone: ${customerPhone || '-'}`,
+      `Items: ${itemsText}`,
+      `Total: LKR ${Number(checkoutTotal).toLocaleString()}`,
+      `Payment Method: ${methodLabel}`,
+      ...(paymentReceipt.trim() ? [`Reference / Depositor: ${paymentReceipt.trim()}`] : []),
+      '',
+      'Please find my payment slip / screenshot attached below.',
+    ];
+    return `https://api.whatsapp.com/send?phone=${cleanWhatsappNum}&text=${encodeURIComponent(lines.join('\n'))}`;
+  };
 
   const modalEl = (
     <div
@@ -276,13 +309,21 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                 <i className="fa-brands fa-whatsapp text-base" />
                 <span>WhatsApp Receipt / Slip</span>
               </a>
-              <button
+              <Link
+                to={`/track-order?orderId=${orderSuccess.id.slice(0, 8).toUpperCase()}&phone=${encodeURIComponent(orderSuccess.customerPhone || '')}`}
                 onClick={handleDone}
-                className="flex-1 py-3 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 text-slate-800 dark:text-white font-bold text-xs sm:text-sm transition-all"
+                className="flex-1 py-3 rounded-xl bg-techla-600 hover:bg-techla-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all"
               >
-                Continue Shopping
-              </button>
+                <i className="fa-solid fa-truck-fast text-xs" />
+                <span>Track Order Status</span>
+              </Link>
             </div>
+            <button
+              onClick={handleDone}
+              className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 text-slate-700 dark:text-slate-200 font-bold text-xs transition-all"
+            >
+              Continue Shopping
+            </button>
           </div>
         ) : (
           <div>
@@ -396,15 +437,15 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-                      Your Name *
+                      Full Name *
                     </label>
                     <input
                       type="text"
                       required
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Ruwan Silva"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-techla-500 transition-all"
+                      placeholder="Enter your full name"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-techla-500 transition-all"
                     />
                   </div>
                   <div>
@@ -416,8 +457,8 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                       required
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
-                      placeholder="0771234567"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-techla-500 transition-all"
+                      placeholder="Enter phone number (e.g. 0771234567)"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-techla-500 transition-all"
                     />
                   </div>
                 </div>
@@ -430,8 +471,8 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                     type="email"
                     value={customerEmail}
                     onChange={(e) => setCustomerEmail(e.target.value)}
-                    placeholder="ruwan@example.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-techla-500 transition-all"
+                    placeholder="Enter your email address"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-techla-500 transition-all"
                   />
                 </div>
 
@@ -669,15 +710,25 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                       </div>
                     </div>
 
-                    {/* MANDATORY WHATSAPP RECEIPT NOTICE */}
-                    <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-800 dark:text-emerald-300 space-y-1">
+                    {/* MANDATORY WHATSAPP RECEIPT NOTICE + DIRECT OPEN WHATSAPP BUTTON */}
+                    <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-800 dark:text-emerald-300 space-y-2">
                       <div className="font-black flex items-center gap-1.5">
                         <i className="fa-brands fa-whatsapp text-emerald-500 text-sm" />
                         <span>Send Deposit Slip / Receipt via WhatsApp:</span>
                       </div>
-                      <p className="text-[10px] text-slate-600 dark:text-slate-300">
-                        After completing your bank transfer or deposit, please WhatsApp the payment receipt or transaction screenshot to <strong>+{settings.whatsappNumber}</strong> with your Order ID.
+                      <p className="text-[10px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                        After completing your bank transfer or deposit, tap the button below to open WhatsApp and send the payment receipt / screenshot to <strong>+{cleanWhatsappNum}</strong>.
                       </p>
+                      <a
+                        href={buildSlipWhatsAppUrl()}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] flex items-center justify-center gap-2 shadow-md shadow-emerald-500/20 transition-all active:scale-95"
+                      >
+                        <i className="fa-brands fa-whatsapp text-sm" />
+                        <span>Open WhatsApp &amp; Send Bank Slip</span>
+                        <i className="fa-solid fa-arrow-up-right-from-square text-[9px] opacity-80" />
+                      </a>
                     </div>
 
                     <div>
@@ -710,8 +761,19 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                     <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
                       {settings.kokoInstructions || 'Pay the 1st installment today, and the remaining 2 installments over the next 60 days with 0% interest.'}
                     </p>
-                    <div className="p-2.5 rounded-xl bg-white/80 dark:bg-white/5 border border-violet-200 dark:border-violet-800/30 text-[10px] text-slate-600 dark:text-slate-400">
-                      📲 Your personalized Koko installment payment link will be sent to your WhatsApp ({customerPhone}) immediately upon confirmation.
+                    <div className="p-2.5 rounded-xl bg-white/80 dark:bg-white/5 border border-violet-200 dark:border-violet-800/30 text-[10px] text-slate-600 dark:text-slate-400 space-y-2">
+                      <p>
+                        📲 Your personalized Koko installment payment link will be sent to your WhatsApp ({customerPhone}) immediately upon confirmation.
+                      </p>
+                      <a
+                        href={buildSlipWhatsAppUrl()}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] flex items-center justify-center gap-2 shadow-sm transition-all active:scale-95"
+                      >
+                        <i className="fa-brands fa-whatsapp text-sm" />
+                        <span>Open WhatsApp for Koko Link / Slip</span>
+                      </a>
                     </div>
                   </div>
                 )}

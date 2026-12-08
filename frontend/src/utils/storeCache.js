@@ -102,3 +102,9 @@ export const fetchStoreCardsCached = (opts) => fetchCached('store-cards', '/cate
 
 export const getCachedCategories = () => getCachedData('categories');
 export const fetchCategoriesCached = (opts) => fetchCached('categories', '/categories', { ttlMs: 120000, ...opts });
+
+export const getCachedBanners = () => getCachedData('banners');
+export const fetchBannersCached = (opts) => fetchCached('banners', '/categories/banners', { ttlMs: 30000, ...opts });
+
+export const getCachedRatingsSummary = () => getCachedData('ratings-summary');
+export const fetchRatingsSummaryCached = (opts) => fetchCached('ratings-summary', '/reviews/summary', { ttlMs: 30000, ...opts });

@@ -3,6 +3,10 @@ const router = express.Router();
 const categoryController = require('../controllers/categoryController');
 const { requireAdmin } = require('../middleware/auth');
 
+// Public & Admin Hero Banner Carousel Routes (Singer.lk Style Seasonal Banners)
+router.get('/banners', categoryController.getHeroBanners);
+router.put('/banners', requireAdmin, categoryController.updateHeroBanners);
+
 // Public Storefront 3-Card Subcategory Routes
 router.get('/store-cards', categoryController.getStoreCards);
 

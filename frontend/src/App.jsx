@@ -27,8 +27,14 @@ import WhatsAppFloating from './components/WhatsAppFloating';
 import BackgroundCanvas from './components/BackgroundCanvas';
 import AuthModal from './components/AuthModal';
 import AdminDashboard from './components/AdminDashboard';
+import OrderTrackingPage from './components/OrderTrackingPage';
 import { DEFAULT_STORE_CARDS, findStoreCard } from './constants/storeCards';
-import { getCachedStoreCards, fetchStoreCardsCached, fetchProductsCached } from './utils/storeCache';
+import {
+  getCachedStoreCards,
+  fetchStoreCardsCached,
+  fetchProductsCached,
+  fetchBannersCached,
+} from './utils/storeCache';
 
 const SLUG_TO_CATEGORY = {
   'smart-devices': 'Smart Devices',
@@ -242,8 +248,9 @@ function StoreRoutes() {
         }
       })
       .catch(() => {});
-    // Silently pre-warm products cache so clicking any card is 0ms instant!
+    // Silently pre-warm products & hero banners cache so home & catalog load instantaneously!
     fetchProductsCached().catch(() => {});
+    fetchBannersCached().catch(() => {});
   }, [location.pathname]);
 
   const handleSelectCategory = (catId, shouldNavigate = true) => {
@@ -333,6 +340,30 @@ function StoreRoutes() {
               onSelectCategory={handleSelectCategory}
             >
               <ITSolutionsPage />
+            </StoreLayout>
+          }
+        />
+        <Route
+          path="/track-order"
+          element={
+            <StoreLayout
+              searchQuery={searchQuery}
+              onSearchChange={handleSearchChange}
+              onSelectCategory={handleSelectCategory}
+            >
+              <OrderTrackingPage />
+            </StoreLayout>
+          }
+        />
+        <Route
+          path="/my-orders"
+          element={
+            <StoreLayout
+              searchQuery={searchQuery}
+              onSearchChange={handleSearchChange}
+              onSelectCategory={handleSelectCategory}
+            >
+              <OrderTrackingPage />
             </StoreLayout>
           }
         />

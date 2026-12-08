@@ -263,6 +263,13 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
             >
               IT Solutions
             </Link>
+            <Link
+              to="/track-order"
+              className="text-slate-700 dark:text-slate-200 hover:text-techla-600 dark:hover:text-cyan-400 transition-colors flex items-center gap-1"
+            >
+              <i className="fa-solid fa-truck-fast text-[11px] text-emerald-500" />
+              <span>{user ? 'My Orders' : 'Track Order'}</span>
+            </Link>
           </nav>
 
           {/* Search Icon Trigger Button (Click to Open / Close Search Bar) */}
@@ -458,6 +465,15 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
               ⚡ Open Admin Dashboard
             </Link>
           )}
+
+          <Link
+            to="/track-order"
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex items-center gap-2 py-2 font-bold text-emerald-600 dark:text-emerald-400"
+          >
+            <i className="fa-solid fa-truck-fast text-xs w-4" />
+            <span>{user ? 'My Orders & Feedback' : 'Track Order & Feedback'}</span>
+          </Link>
           
           <div className="text-[11px] font-black uppercase tracking-wider text-slate-400 pt-1">
             Store Categories

@@ -4,7 +4,12 @@ import ProductDetailModal from './ProductDetailModal';
 import QuotationModal from './QuotationModal';
 import { STORE_CATEGORIES } from '../constants/categories';
 import { DEFAULT_STORE_CARDS, findStoreCard, productBelongsToCard } from '../constants/storeCards';
-import { getCachedProducts, fetchProductsCached } from '../utils/storeCache';
+import {
+  getCachedProducts,
+  fetchProductsCached,
+  getCachedRatingsSummary,
+  fetchRatingsSummaryCached,
+} from '../utils/storeCache';
 import { FALLBACK_PRODUCTS } from '../constants/fallbackProducts';
 
 export default function HardwareStore({
@@ -22,6 +27,21 @@ export default function HardwareStore({
   const [loading, setLoading] = useState(!(Array.isArray(initialCached) && initialCached.length > 0));
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [quotationProduct, setQuotationProduct] = useState(null);
+  const [ratingsSummary, setRatingsSummary] = useState(() => getCachedRatingsSummary() || {});
+
+  useEffect(() => {
+    let active = true;
+    fetchRatingsSummaryCached()
+      .then((data) => {
+        if (active && data && typeof data === 'object') {
+          setRatingsSummary(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Filters State (Sense.lk style sidebar controls)
   const [selectedBrands, setSelectedBrands] = useState([]);
@@ -571,6 +591,18 @@ export default function HardwareStore({
                           >
                             {item.title}
                           </h4>
+
+                          {ratingsSummary[item.id] && ratingsSummary[item.id].count > 0 && (
+                            <div className="flex items-center gap-1 pt-0.5 text-[10px]">
+                              <i className="fa-solid fa-star text-amber-400 text-[10px]" />
+                              <span className="font-extrabold text-slate-800 dark:text-slate-200">
+                                {Number(ratingsSummary[item.id].avg).toFixed(1)}
+                              </span>
+                              <span className="text-slate-400">
+                                ({ratingsSummary[item.id].count})
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </div>
 

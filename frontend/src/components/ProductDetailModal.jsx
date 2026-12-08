@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { fetchSettingsCached } from '../utils/storeCache';
+import { API_BASE_URL } from '../constants/api';
 import GuestCheckoutModal from './GuestCheckoutModal';
 import QuotationModal from './QuotationModal';
 
@@ -13,6 +15,8 @@ export default function ProductDetailModal({ product, onClose }) {
   const [isQuotationOpen, setIsQuotationOpen] = useState(false);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
   const [whatsappNum, setWhatsappNum] = useState('94771234567');
+  const [reviewsData, setReviewsData] = useState({ reviews: [], averageRating: 0, totalCount: 0 });
+  const [loadingReviews, setLoadingReviews] = useState(false);
 
   useEffect(() => {
     fetchSettingsCached()
@@ -23,6 +27,30 @@ export default function ProductDetailModal({ product, onClose }) {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!product?.id) return;
+    let active = true;
+    setLoadingReviews(true);
+    fetch(`${API_BASE_URL}/reviews/product/${product.id}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && data) {
+          setReviewsData({
+            reviews: Array.isArray(data.reviews) ? data.reviews : [],
+            averageRating: Number(data.averageRating || 0),
+            totalCount: Number(data.totalCount || 0),
+          });
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingReviews(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [product?.id]);
 
   // Close on Escape key and lock body scroll
   useEffect(() => {
@@ -200,6 +228,28 @@ export default function ProductDetailModal({ product, onClose }) {
                   <h3 className="font-heading text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-snug">
                     {title}
                   </h3>
+                  {reviewsData.totalCount > 0 && (
+                    <div className="flex items-center gap-1.5 mt-1.5">
+                      <div className="flex items-center gap-0.5 text-amber-400 text-xs">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <i
+                            key={star}
+                            className={`fa-solid fa-star ${
+                              star <= Math.round(reviewsData.averageRating)
+                                ? 'text-amber-400'
+                                : 'text-slate-300 dark:text-slate-700'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
+                        {reviewsData.averageRating.toFixed(1)}
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        ({reviewsData.totalCount} Verified Review{reviewsData.totalCount === 1 ? '' : 's'})
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 {/* Price Display */}
@@ -345,6 +395,93 @@ export default function ProductDetailModal({ product, onClose }) {
                 </p>
               </div>
             )}
+
+            {/* Verified Customer Reviews & Feedback Section (Admin Approved Only) */}
+            <div className="border-t border-slate-200 dark:border-white/10 pt-5 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h4 className="font-heading font-black text-xs sm:text-sm text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <i className="fa-solid fa-star text-amber-400" />
+                    <span>Verified Customer Reviews</span>
+                  </h4>
+                  {reviewsData.totalCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-black">
+                      {reviewsData.averageRating.toFixed(1)} ★ ({reviewsData.totalCount})
+                    </span>
+                  )}
+                </div>
+
+                <Link
+                  to="/track-order"
+                  onClick={onClose}
+                  className="text-[11px] font-bold text-techla-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
+                >
+                  <span>Bought this? Leave feedback</span>
+                  <i className="fa-solid fa-arrow-right text-[9px]" />
+                </Link>
+              </div>
+
+              {loadingReviews ? (
+                <div className="text-xs text-slate-400 py-2">
+                  <i className="fa-solid fa-spinner fa-spin mr-1.5" />
+                  Loading verified reviews...
+                </div>
+              ) : reviewsData.reviews.length === 0 ? (
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-dashed border-slate-200 dark:border-white/10 text-xs text-slate-500 dark:text-slate-400 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <span>No verified customer reviews yet for this product.</span>
+                  <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold">
+                    ✓ Only real delivered buyers can post reviews
+                  </span>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {reviewsData.reviews.map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/10 space-y-1.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <div className="w-7 h-7 rounded-full bg-techla-600/15 text-techla-700 dark:text-cyan-300 font-black text-xs flex items-center justify-center uppercase">
+                            {(rev.customerName || 'C').charAt(0)}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                                {rev.customerName}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[9px] font-black uppercase tracking-wider">
+                                ✓ Verified Purchase
+                              </span>
+                            </div>
+                            <span className="text-[10px] text-slate-400">
+                              {new Date(rev.createdAt).toLocaleDateString()}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-0.5 text-amber-400 text-[11px]">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <i
+                              key={star}
+                              className={`fa-solid fa-star ${
+                                star <= Number(rev.rating || 5)
+                                  ? 'text-amber-400'
+                                  : 'text-slate-300 dark:text-slate-700'
+                              }`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed pl-9">
+                        {rev.comment}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
