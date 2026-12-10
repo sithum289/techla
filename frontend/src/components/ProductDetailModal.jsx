@@ -10,6 +10,7 @@ import QuotationModal from './QuotationModal';
 export default function ProductDetailModal({ product: initialProduct, initialVariantIdx = 0, onClose }) {
   const { addToCart } = useCart();
   const scrollContainerRef = useRef(null);
+  const galleryTouchStartX = useRef(null);
   const [product, setProduct] = useState(initialProduct);
   const [allProducts, setAllProducts] = useState(() => getCachedProducts() || []);
   const [selectedImg, setSelectedImg] = useState(0);
@@ -229,6 +230,23 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
     setIsDirectCheckoutOpen(true);
   };
 
+  const handleGalleryTouchStart = (e) => {
+    galleryTouchStartX.current = e.touches[0].clientX;
+  };
+
+  const handleGalleryTouchEnd = (e) => {
+    if (galleryTouchStartX.current === null || gallery.length <= 1) return;
+    const diff = galleryTouchStartX.current - e.changedTouches[0].clientX;
+    if (Math.abs(diff) > 35) {
+      if (diff > 0) {
+        setSelectedImg((prev) => (prev < gallery.length - 1 ? prev + 1 : 0));
+      } else {
+        setSelectedImg((prev) => (prev > 0 ? prev - 1 : gallery.length - 1));
+      }
+    }
+    galleryTouchStartX.current = null;
+  };
+
   const modalContent = (
     <>
       {/* Full-Screen Dedicated Product Page View (Zero wasted side space on Desktop & Mobile!) */}
@@ -275,16 +293,18 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
 
         {/* Full-Screen Scrollable Content Area */}
         <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
-          <div className="w-full px-4 sm:px-6 lg:px-10 py-5 sm:py-7 space-y-6">
+          <div className="w-full px-3 sm:px-6 lg:px-10 pt-0 sm:pt-7 pb-6 sm:pb-8 space-y-4 sm:space-y-6">
             {/* Main Full-Width Grid (Gallery | Buy & Options) */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 items-start">
 
-              {/* COLUMN 1: Product Gallery Left */}
-              <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-3">
-                {/* Main Image Showcase with Click-to-Zoom */}
+              {/* COLUMN 1: Product Gallery Left (Edge-to-Edge Swipeable on Mobile like Tudo.lk!) */}
+              <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-2.5 sm:space-y-3">
+                {/* Main Image Showcase with Touch Swipe & Click-to-Zoom */}
                 <div
                   onClick={() => setIsZoomOpen(true)}
-                  className="relative rounded-2xl sm:rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 overflow-hidden flex items-center justify-center aspect-square max-h-[420px] sm:max-h-[540px] p-4 sm:p-6 mx-auto w-full cursor-zoom-in group shadow-sm"
+                  onTouchStart={handleGalleryTouchStart}
+                  onTouchEnd={handleGalleryTouchEnd}
+                  className="relative -mx-3 sm:mx-0 rounded-none sm:rounded-3xl bg-white dark:bg-[#071126] border-b sm:border border-slate-200 dark:border-white/10 overflow-hidden flex items-center justify-center aspect-square max-h-[360px] sm:max-h-[540px] p-4 sm:p-6 sm:w-full cursor-zoom-in group shadow-sm select-none"
                   title="Click to view full screen"
                 >
                   <span className={`absolute top-2.5 left-2.5 z-10 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider text-white shadow ${
@@ -292,6 +312,12 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                   }`}>
                     {product.inStock === false ? 'Sold Out' : 'In Stock'}
                   </span>
+
+                  {gallery.length > 1 && (
+                    <span className="sm:hidden absolute top-2.5 left-1/2 -translate-x-1/2 z-10 px-2.5 py-0.5 rounded-full bg-black/55 backdrop-blur-sm text-white text-[10px] font-bold">
+                      {selectedImg + 1} / {gallery.length}
+                    </span>
+                  )}
 
                   {discount && (
                     <span className="absolute top-2.5 right-2.5 z-10 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 shadow">
@@ -320,23 +346,40 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                   </div>
                 </div>
 
-                {/* Thumbnails if multiple images */}
+                {/* Mobile Swipe Dots + Desktop Thumbnails */}
                 {gallery.length > 1 && (
-                  <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-none justify-center">
-                    {gallery.map((imgUrl, idx) => (
-                      <button
-                        key={idx}
-                        onClick={() => setSelectedImg(idx)}
-                        className={`w-14 h-14 rounded-xl overflow-hidden border-2 transition-all shrink-0 bg-slate-50 dark:bg-white/5 p-1 ${
-                          selectedImg === idx
-                            ? 'border-techla-500 scale-105 shadow-md ring-2 ring-techla-500/20'
-                            : 'border-slate-200 dark:border-white/10 opacity-70 hover:opacity-100'
-                        }`}
-                      >
-                        <img src={imgUrl} alt="thumbnail" className="w-full h-full object-contain rounded-lg" />
-                      </button>
-                    ))}
-                  </div>
+                  <>
+                    <div className="flex sm:hidden items-center justify-center gap-1.5 pt-1">
+                      {gallery.map((_, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setSelectedImg(idx)}
+                          aria-label={`Photo ${idx + 1}`}
+                          className={`h-1.5 rounded-full transition-all ${
+                            selectedImg === idx
+                              ? 'w-5 bg-techla-600 dark:bg-cyan-400'
+                              : 'w-1.5 bg-slate-300 dark:bg-slate-600'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <div className="hidden sm:flex gap-2 overflow-x-auto pb-1 scrollbar-none justify-center">
+                      {gallery.map((imgUrl, idx) => (
+                        <button
+                          key={idx}
+                          onClick={() => setSelectedImg(idx)}
+                          className={`w-16 h-16 rounded-xl overflow-hidden border-2 transition-all shrink-0 bg-white dark:bg-white/5 p-1 ${
+                            selectedImg === idx
+                              ? 'border-techla-500 scale-105 shadow-md ring-2 ring-techla-500/20'
+                              : 'border-slate-200 dark:border-white/10 opacity-70 hover:opacity-100'
+                          }`}
+                        >
+                          <img src={imgUrl} alt="thumbnail" className="w-full h-full object-contain rounded-lg" />
+                        </button>
+                      ))}
+                    </div>
+                  </>
                 )}
               </div>
 
@@ -863,7 +906,8 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+                {/* Mobile Horizontal Swipe Strip (Tudo.lk Style) + Desktop 4-Col Grid */}
+                <div className="flex sm:grid sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5 overflow-x-auto sm:overflow-visible pb-2 sm:pb-0 snap-x snap-mandatory scrollbar-none -mx-1 px-1 sm:mx-0 sm:px-0">
                   {recommendedProducts.map((rec) => {
                     const recPrice = Number(rec.price) || 0;
                     const recOrig = rec.originalPrice ? Number(rec.originalPrice) : null;
@@ -878,7 +922,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                         key={rec.id}
                         type="button"
                         onClick={() => handleSelectRecommended(rec)}
-                        className="group text-left rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 hover:border-techla-500/70 hover:shadow-lg p-3 sm:p-4 transition-all flex flex-col justify-between cursor-pointer active:scale-[0.98]"
+                        className="group text-left w-[172px] sm:w-auto shrink-0 snap-start rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 hover:border-techla-500/70 hover:shadow-lg p-3 sm:p-4 transition-all flex flex-col justify-between cursor-pointer active:scale-[0.98]"
                       >
                         <div>
                           <div className="relative aspect-square rounded-xl bg-white dark:bg-[#050b18] border border-slate-200/70 dark:border-white/5 overflow-hidden flex items-center justify-center p-2.5 mb-3">
@@ -929,6 +973,46 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
               </div>
             )}
           </div>
+        </div>
+
+        {/* TUDO.LK STYLE STICKY MOBILE BOTTOM BUY BAR (Always reachable with one thumb while scrolling!) */}
+        <div className="sm:hidden shrink-0 w-full bg-white/95 dark:bg-[#071126]/95 backdrop-blur-md border-t border-slate-200 dark:border-white/10 px-3 py-2.5 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] flex items-center gap-2 z-20">
+          <div className="min-w-0 pr-1">
+            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block leading-none">
+              Total ({safeQty})
+            </span>
+            <span className="font-tech text-sm font-black text-techla-600 dark:text-cyan-400 whitespace-nowrap block">
+              LKR {(price * safeQty).toLocaleString()}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleAddToCart}
+            disabled={product.inStock === false}
+            className={`px-3.5 py-2.5 rounded-xl text-white font-extrabold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 transition-all active:scale-95 ${
+              product.inStock === false
+                ? 'bg-slate-400 cursor-not-allowed opacity-60'
+                : 'bg-techla-600 hover:bg-techla-700 shadow-md shadow-techla-500/20'
+            }`}
+          >
+            <i className="fa-solid fa-cart-plus text-xs" />
+            <span>Cart</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDirectBuyNow}
+            disabled={product.inStock === false}
+            className={`flex-1 py-2.5 px-3 rounded-xl text-white font-black text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg transition-all active:scale-95 ${
+              product.inStock === false
+                ? 'bg-slate-400 cursor-not-allowed opacity-60'
+                : 'bg-gradient-to-r from-emerald-600 to-teal-600 shadow-emerald-500/25'
+            }`}
+          >
+            <i className="fa-solid fa-bolt text-amber-300 text-xs" />
+            <span>{product.inStock === false ? 'Sold Out' : 'Buy Now'}</span>
+          </button>
         </div>
       </div>
 
