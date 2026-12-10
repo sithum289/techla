@@ -7,9 +7,11 @@ export const DEFAULT_STORE_CARDS = [
     order: 1,
     subcategories: [
       'Mobile Phones',
-      'Laptops & Computers',
-      'Smart TVs & Audio',
+      'Laptops',
+      'Desktop CPUs',
+      'Desktop Full Sets',
       'Computer Hardware & Parts',
+      'Smart TVs & Audio',
       'Smart Boards',
       'Tablets & iPads',
       'Projectors & Displays',

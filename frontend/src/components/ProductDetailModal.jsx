@@ -1,32 +1,116 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
-import { fetchSettingsCached } from '../utils/storeCache';
+import { fetchSettingsCached, getCachedProducts, fetchProductsCached } from '../utils/storeCache';
 import { API_BASE_URL } from '../constants/api';
 import GuestCheckoutModal from './GuestCheckoutModal';
 import QuotationModal from './QuotationModal';
 
-export default function ProductDetailModal({ product, onClose }) {
+export default function ProductDetailModal({ product: initialProduct, initialVariantIdx = 0, onClose }) {
   const { addToCart } = useCart();
+  const scrollContainerRef = useRef(null);
+  const [product, setProduct] = useState(initialProduct);
+  const [allProducts, setAllProducts] = useState(() => getCachedProducts() || []);
   const [selectedImg, setSelectedImg] = useState(0);
+  const [selectedVariantIdx, setSelectedVariantIdx] = useState(initialVariantIdx);
   const [quantity, setQuantity] = useState(1);
   const [isDirectCheckoutOpen, setIsDirectCheckoutOpen] = useState(false);
   const [isQuotationOpen, setIsQuotationOpen] = useState(false);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
   const [whatsappNum, setWhatsappNum] = useState('94771234567');
+  const [storeSettings, setStoreSettings] = useState({
+    hotlinePhone: '+94 77 123 4567',
+    showroomAddress: 'Matale / Colombo, Sri Lanka',
+    codAvailableArea: 'Matale & Surrounding Area Only',
+    bankName: 'Commercial Bank of Ceylon',
+    kokoEnabled: true,
+    helaPayEnabled: true,
+  });
   const [reviewsData, setReviewsData] = useState({ reviews: [], averageRating: 0, totalCount: 0 });
   const [loadingReviews, setLoadingReviews] = useState(false);
 
   useEffect(() => {
     fetchSettingsCached()
       .then((data) => {
-        if (data?.whatsappNumber) {
-          setWhatsappNum(data.whatsappNumber.replace(/[^0-9]/g, ''));
+        if (data) {
+          if (data.whatsappNumber) {
+            setWhatsappNum(data.whatsappNumber.replace(/[^0-9]/g, ''));
+          }
+          setStoreSettings((prev) => ({
+            ...prev,
+            hotlinePhone: data.paymentHotline || data.hotlinePhone || prev.hotlinePhone,
+            showroomAddress: data.showroomAddress || prev.showroomAddress,
+            codAvailableArea: data.codAvailableArea || prev.codAvailableArea,
+            bankName: data.bankName || prev.bankName,
+            kokoEnabled: data.kokoEnabled !== undefined ? Boolean(data.kokoEnabled) : prev.kokoEnabled,
+            helaPayEnabled: data.helaPayEnabled !== undefined ? Boolean(data.helaPayEnabled) : prev.helaPayEnabled,
+          }));
         }
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    setProduct(initialProduct);
+    setSelectedImg(0);
+    setSelectedVariantIdx(initialVariantIdx || 0);
+    setQuantity(1);
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'instant' });
+  }, [initialProduct?.id, initialVariantIdx]);
+
+  useEffect(() => {
+    fetchProductsCached()
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) setAllProducts(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  const recommendedProducts = useMemo(() => {
+    if (!product || !Array.isArray(allProducts) || allProducts.length === 0) return [];
+    const others = allProducts.filter((p) => p && p.id !== product.id && p.inStock !== false);
+    const curCat = (product.category || '').toLowerCase();
+    const curPrice = Number(product.price) || 0;
+
+    // Smart priority:
+    // 1. Cross-sell Hardware Kit first if viewing a Desktop CPU Only
+    const picks = [];
+    const seen = new Set();
+    const addPick = (item) => {
+      if (!item || seen.has(item.id) || picks.length >= 8) return;
+      seen.add(item.id);
+      picks.push(item);
+    };
+
+    if (curCat === 'desktop cpus') {
+      others
+        .filter((p) => (p.category || '').toLowerCase() === 'computer hardware & parts')
+        .forEach(addPick);
+    }
+
+    // 2. Same category sorted by closest price
+    const sameCat = others
+      .filter((p) => (p.category || '').toLowerCase() === curCat)
+      .sort((a, b) => Math.abs((Number(a.price) || 0) - curPrice) - Math.abs((Number(b.price) || 0) - curPrice));
+    sameCat.slice(0, 6).forEach(addPick);
+
+    // 3. Cross-sell complementary category (e.g. Full Sets <-> Desktop CPUs) or featured items
+    const featuredRest = others
+      .filter((p) => !seen.has(p.id))
+      .sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+    featuredRest.forEach(addPick);
+
+    return picks.slice(0, 8);
+  }, [product, allProducts]);
+
+  const handleSelectRecommended = (recItem) => {
+    setProduct(recItem);
+    setSelectedImg(0);
+    setSelectedVariantIdx(0);
+    setQuantity(1);
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   useEffect(() => {
     if (!product?.id) return;
@@ -59,6 +143,10 @@ export default function ProductDetailModal({ product, onClose }) {
       if (e.key === 'Escape') {
         if (isZoomOpen) {
           setIsZoomOpen(false);
+        } else if (isQuotationOpen) {
+          setIsQuotationOpen(false);
+        } else if (isDirectCheckoutOpen) {
+          setIsDirectCheckoutOpen(false);
         } else {
           onClose();
         }
@@ -69,28 +157,43 @@ export default function ProductDetailModal({ product, onClose }) {
       document.body.style.overflow = 'unset';
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onClose, isZoomOpen]);
+  }, [onClose, isZoomOpen, isQuotationOpen, isDirectCheckoutOpen]);
 
   if (!product) return null;
 
   const title = product.title || product.name || 'Product Details';
   const category = product.category || product.catLabel || 'Electronics';
   const brand = product.brand || 'Authorized Agent';
-  const price = Number(product.price) || 0;
-  const originalPrice = product.originalPrice ? Number(product.originalPrice) : null;
-  const discount = product.discount || (originalPrice && originalPrice > price
-    ? Math.round(((originalPrice - price) / originalPrice) * 100)
-    : null);
+  const variants = Array.isArray(product.specs?.variants) ? product.specs.variants : [];
+  const activeVariant = variants.length > 0 ? variants[selectedVariantIdx] || variants[0] : null;
+  const effectiveTitle = activeVariant ? `${title} (${activeVariant.label})` : title;
+  const price = activeVariant ? Number(activeVariant.price) || 0 : Number(product.price) || 0;
+  const originalPrice = activeVariant
+    ? activeVariant.originalPrice
+      ? Number(activeVariant.originalPrice)
+      : null
+    : product.originalPrice
+    ? Number(product.originalPrice)
+    : null;
+  const discount =
+    originalPrice && originalPrice > price
+      ? Math.round(((originalPrice - price) / originalPrice) * 100)
+      : !activeVariant && product.discount
+      ? product.discount
+      : null;
 
-  const gallery = (Array.isArray(product.images) && product.images.length > 0)
-    ? product.images
-    : (Array.isArray(product.gallery) && product.gallery.length > 0)
+  const gallery =
+    activeVariant && Array.isArray(activeVariant.images) && activeVariant.images.length > 0
+      ? activeVariant.images
+      : Array.isArray(product.images) && product.images.length > 0
+      ? product.images
+      : Array.isArray(product.gallery) && product.gallery.length > 0
       ? product.gallery
       : [product.image || 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?auto=format&fit=crop&w=1200&q=80'];
 
   const handleWhatsAppOrder = () => {
     const msg = `*🛒 DIRECT INQUIRY - TECHLA*%0A-------------------------------------%0A` +
-      `*Product:* ${encodeURIComponent(title)}%0A` +
+      `*Product:* ${encodeURIComponent(effectiveTitle)}%0A` +
       `*Category:* ${encodeURIComponent(category)}%0A` +
       `*Brand:* ${encodeURIComponent(brand)}%0A` +
       `*Quantity:* ${quantity}%0A` +
@@ -107,8 +210,10 @@ export default function ProductDetailModal({ product, onClose }) {
   const handleAddToCart = () => {
     addToCart(
       {
-        id: product.id,
-        title: title,
+        id: activeVariant ? `${product.id}__${activeVariant.label}` : product.id,
+        productId: product.id,
+        variantLabel: activeVariant ? activeVariant.label : null,
+        title: effectiveTitle,
         price: price,
         image: gallery[0] || product.image,
         quantity: safeQty,
@@ -126,52 +231,60 @@ export default function ProductDetailModal({ product, onClose }) {
 
   const modalContent = (
     <>
+      {/* Full-Screen Dedicated Product Page View (Zero wasted side space on Desktop & Mobile!) */}
       <div
-        className="fixed inset-0 flex items-center justify-center p-2.5 sm:p-5 overflow-hidden"
+        className="fixed inset-0 w-full h-full bg-slate-50 dark:bg-[#050813] text-slate-900 dark:text-white flex flex-col overflow-hidden animate-in fade-in duration-150"
         style={{ zIndex: 9999 }}
       >
-        {/* Dim Backdrop - Clicking anywhere outside closes the popup */}
-        <div
-          className="fixed inset-0 bg-black/85 backdrop-blur-md transition-opacity cursor-pointer"
-          onClick={onClose}
-        />
+        {/* Sticky Full-Width Top Navigation Bar */}
+        <div className="w-full bg-white/95 dark:bg-[#071126]/95 backdrop-blur-md border-b border-slate-200 dark:border-white/10 shrink-0 shadow-sm">
+          <div className="w-full px-4 sm:px-6 lg:px-10 py-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-techla-600 hover:text-white text-slate-700 dark:text-slate-200 text-xs font-extrabold flex items-center gap-1.5 transition-all active:scale-95 shrink-0 cursor-pointer"
+              >
+                <i className="fa-solid fa-arrow-left text-xs" />
+                <span>Back</span>
+              </button>
 
-        {/* Modal Window Container */}
-        <div className="relative w-full max-w-4xl bg-white dark:bg-[#071126] text-slate-900 dark:text-white border border-slate-200 dark:border-white/10 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden z-10 flex flex-col max-h-[92dvh] animate-in fade-in zoom-in-95 duration-150">
-          
-          {/* Sticky Header Bar (ALWAYS visible above Navbar on Mobile & Desktop) */}
-          <div className="px-4 py-3 sm:px-6 sm:py-3.5 bg-slate-50 dark:bg-[#050b18] border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-techla-50 dark:bg-techla-500/20 text-techla-600 dark:text-cyan-400 truncate max-w-[130px] sm:max-w-none">
-                {category}
-              </span>
-              <span className="text-slate-300 dark:text-slate-600">/</span>
-              <span className="text-xs font-bold text-slate-700 dark:text-slate-300 truncate max-w-[90px] sm:max-w-[200px]">
-                {brand}
-              </span>
+              <div className="hidden sm:flex items-center gap-2 min-w-0">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-techla-50 dark:bg-techla-500/20 text-techla-600 dark:text-cyan-400 truncate">
+                  {category}
+                </span>
+                <span className="text-slate-300 dark:text-slate-600">/</span>
+                <span className="text-xs font-bold text-slate-600 dark:text-slate-300 truncate max-w-[200px]">
+                  {brand}
+                </span>
+              </div>
             </div>
 
-            {/* Prominent In-Modal Close / Dismiss Button */}
+            {/* Prominent Close Button */}
             <button
+              type="button"
               onClick={onClose}
-              className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/20 text-xs font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 active:scale-95"
+              className="px-3.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/20 text-xs font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 active:scale-95"
               aria-label="Close product details"
             >
               <i className="fa-solid fa-xmark text-sm" />
-              <span>Dismiss</span>
+              <span>Close</span>
             </button>
           </div>
+        </div>
 
-          {/* Scrollable Modal Content */}
-          <div className="p-4 sm:p-6 md:p-8 overflow-y-auto space-y-6 flex-1">
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 md:gap-8 items-start">
-              
-              {/* Product Gallery Left */}
-              <div className="md:col-span-6 space-y-3">
+        {/* Full-Screen Scrollable Content Area */}
+        <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
+          <div className="w-full px-4 sm:px-6 lg:px-10 py-5 sm:py-7 space-y-6">
+            {/* Main Full-Width Grid (Gallery | Buy & Options) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
+
+              {/* COLUMN 1: Product Gallery Left */}
+              <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-3">
                 {/* Main Image Showcase with Click-to-Zoom */}
                 <div
                   onClick={() => setIsZoomOpen(true)}
-                  className="relative rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200/90 dark:border-white/10 overflow-hidden flex items-center justify-center aspect-square max-h-[320px] sm:max-h-[360px] p-4 mx-auto w-full cursor-zoom-in group"
+                  className="relative rounded-2xl sm:rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 overflow-hidden flex items-center justify-center aspect-square max-h-[420px] sm:max-h-[540px] p-4 sm:p-6 mx-auto w-full cursor-zoom-in group shadow-sm"
                   title="Click to view full screen"
                 >
                   <span className={`absolute top-2.5 left-2.5 z-10 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider text-white shadow ${
@@ -191,6 +304,14 @@ export default function ProductDetailModal({ product, onClose }) {
                     alt={title}
                     className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
                   />
+
+                  {/* Active Variant Preview Badge */}
+                  {activeVariant && (
+                    <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-techla-600/90 backdrop-blur-sm text-white text-[10px] font-extrabold shadow flex items-center gap-1.5">
+                      <i className="fa-solid fa-desktop text-[9px]" />
+                      <span>{activeVariant.label}</span>
+                    </div>
+                  )}
 
                   {/* Visual Fullscreen Hint Overlay */}
                   <div className="absolute bottom-2.5 right-2.5 px-2 py-1 rounded-lg bg-black/60 backdrop-blur-sm text-white text-[10px] font-bold flex items-center gap-1.5 opacity-80 group-hover:opacity-100 transition-opacity">
@@ -219,8 +340,8 @@ export default function ProductDetailModal({ product, onClose }) {
                 )}
               </div>
 
-              {/* Product Info & Purchase Buttons Right */}
-              <div className="md:col-span-6 space-y-4">
+              {/* COLUMN 2: Product Info, Options, Price & Purchase Buttons */}
+              <div className="lg:col-span-7 space-y-5 bg-white dark:bg-[#071126] p-5 sm:p-7 rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-white/10 shadow-sm">
                 <div>
                   <span className="text-[10px] font-bold text-techla-600 dark:text-cyan-400 uppercase tracking-widest block mb-1">
                     {brand} Authorized Sourced
@@ -252,13 +373,66 @@ export default function ProductDetailModal({ product, onClose }) {
                   )}
                 </div>
 
-                {/* Price Display */}
-                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-1">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                    Verified Offer Rate
-                  </span>
-                  <div className="flex items-baseline gap-2.5">
-                    <span className="font-tech text-2xl font-black text-techla-600 dark:text-cyan-400">
+                  {/* Selectable Product Options / Packages (PCs, Laptops, Phones, Appliances) */}
+                {variants.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                        <i className="fa-solid fa-layer-group text-techla-500" />
+                        <span>Select Option / Package:</span>
+                      </span>
+                      <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                        {variants.length} Options
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {variants.map((v, vIdx) => {
+                        const isSelected = selectedVariantIdx === vIdx;
+                        return (
+                          <button
+                            key={v.label || vIdx}
+                            type="button"
+                            onClick={() => {
+                              setSelectedVariantIdx(vIdx);
+                              setSelectedImg(0);
+                            }}
+                            className={`p-2.5 rounded-xl border text-left transition-all ${
+                              isSelected
+                                ? 'border-techla-600 dark:border-cyan-400 bg-techla-50 dark:bg-techla-500/20 ring-2 ring-techla-500/20 shadow-sm'
+                                : 'border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] hover:border-techla-400'
+                            }`}
+                          >
+                            <span
+                              className={`block text-[11px] font-extrabold leading-tight ${
+                                isSelected ? 'text-techla-700 dark:text-cyan-300' : 'text-slate-800 dark:text-slate-200'
+                              }`}
+                            >
+                              {v.label}
+                            </span>
+                            <span className="block font-tech text-[11px] font-bold text-slate-500 dark:text-slate-400 mt-0.5">
+                              LKR {Number(v.price).toLocaleString()}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Price & Koko 3x Installment Card (Tudo.lk Style) */}
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                      Verified Offer Rate
+                    </span>
+                    {originalPrice && originalPrice > price && (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] font-black">
+                        Save LKR {(originalPrice - price).toLocaleString()}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-baseline gap-2.5 flex-wrap">
+                    <span className="font-tech text-2xl sm:text-3xl font-black text-techla-600 dark:text-cyan-400">
                       LKR {price.toLocaleString()}
                     </span>
                     {originalPrice && originalPrice > price && (
@@ -267,7 +441,25 @@ export default function ProductDetailModal({ product, onClose }) {
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1 pt-0.5">
+
+                  {/* Live Koko 3x Installment Calculation Banner */}
+                  {storeSettings.kokoEnabled && price > 0 && (
+                    <div className="p-2 rounded-xl bg-violet-500/10 border border-violet-500/25 flex items-center justify-between gap-2 text-[11px]">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="px-1.5 py-0.5 rounded bg-violet-600 text-white text-[9px] font-black uppercase tracking-wider shrink-0">
+                          KOKO
+                        </span>
+                        <span className="text-slate-700 dark:text-slate-200 font-semibold truncate">
+                          or 3 × <strong className="font-tech text-violet-700 dark:text-violet-300">LKR {Math.round(price / 3).toLocaleString()}</strong>
+                        </span>
+                      </div>
+                      <span className="text-[10px] font-bold text-violet-600 dark:text-violet-300 shrink-0">
+                        0% Interest
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5 pt-0.5">
                     <i className="fa-solid fa-shield-check" />
                     <span>{product.condition || 'Official Company Warranty Included'}</span>
                   </div>
@@ -337,7 +529,7 @@ export default function ProductDetailModal({ product, onClose }) {
                     }`}
                   >
                     <i className="fa-solid fa-bolt text-sm text-amber-300" />
-                    <span>{product.inStock === false ? 'Out of Stock' : 'Buy Now / Place Order'}</span>
+                    <span>{product.inStock === false ? 'Out of Stock' : 'Buy Now'}</span>
                   </button>
 
                   {/* SENSE.LK STYLE ADD TO CART - Shows "Added to Cart" Toast Feedback */}
@@ -354,43 +546,210 @@ export default function ProductDetailModal({ product, onClose }) {
                     <span>Add to Cart</span>
                   </button>
 
-                  {/* WHATSAPP INQUIRE & QUOTATION BUTTONS */}
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      onClick={handleWhatsAppOrder}
-                      className="py-2.5 px-3 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
-                    >
-                      <i className="fa-brands fa-whatsapp text-sm" />
-                      <span>WhatsApp</span>
-                    </button>
-
-                    {/* SENSE.LK STYLE FORMAL QUOTATION BUTTON */}
-                    <button
-                      onClick={() => setIsQuotationOpen(true)}
-                      className="py-2.5 px-3 rounded-xl bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-cyan-400 border border-blue-500/30 font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
-                      title="Download Official PDF Quotation for Office / Loans"
-                    >
-                      <i className="fa-solid fa-file-invoice text-sm" />
-                      <span>Get Quotation</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-white/5 text-slate-500 dark:text-slate-400 text-[11px] flex items-center gap-2">
-                  <i className="fa-solid fa-truck-fast text-techla-500" />
-                  <span>Cash on Delivery (Island-wide) & Pickup Available</span>
+                  {/* OFFICIAL QUOTATION BUTTON (Full Width - WhatsApp button removed as requested) */}
+                  <button
+                    type="button"
+                    onClick={() => setIsQuotationOpen(true)}
+                    className="w-full py-3 px-4 rounded-xl bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-cyan-400 border border-blue-500/30 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-95"
+                    title="Download Official PDF Quotation for Office / Loans"
+                  >
+                    <i className="fa-solid fa-file-invoice text-sm" />
+                    <span>Get Official Quotation (PDF)</span>
+                  </button>
                 </div>
               </div>
 
             </div>
 
-            {/* Description / Overview Section */}
-            {product.description && (
-              <div className="border-t border-slate-200 dark:border-white/10 pt-4">
-                <h4 className="font-heading font-bold text-xs sm:text-sm text-slate-900 dark:text-white mb-1.5">
-                  Overview & Key Specifications
+            {/* WIDE 50/50 ROW: Payment Options + Delivery & Warranty Details (Large & Easy to Read on Mobile & Desktop) */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6">
+              {/* 1. Payment Options Upfront Card */}
+              <div className="p-5 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-3">
+                  <h4 className="font-heading text-sm sm:text-base font-black uppercase tracking-wide text-slate-900 dark:text-white flex items-center gap-2">
+                    <span className="w-8 h-8 rounded-xl bg-techla-500/15 text-techla-600 dark:text-cyan-400 flex items-center justify-center">
+                      <i className="fa-solid fa-credit-card text-sm" />
+                    </span>
+                    <span>Available Payment Options</span>
+                  </h4>
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 text-[10px] sm:text-xs font-extrabold">
+                    100% Secure
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-techla-500/15 text-techla-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
+                      <i className="fa-solid fa-building-columns text-base" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white block">
+                        Bank Transfer / QR
+                      </span>
+                      <span className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 block truncate">
+                        {storeSettings.bankName}
+                      </span>
+                    </div>
+                  </div>
+
+                  {storeSettings.helaPayEnabled && (
+                    <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                        <i className="fa-solid fa-qrcode text-base" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white block">
+                          HelaPay / LankaQR
+                        </span>
+                        <span className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 block">
+                          Scan with Any SL Bank App
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {storeSettings.kokoEnabled && (
+                    <div className="p-3.5 rounded-2xl bg-violet-50/70 dark:bg-violet-500/10 border border-violet-200/80 dark:border-violet-500/25 flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-violet-600 text-white font-black text-[10px] flex items-center justify-center shrink-0 tracking-wider">
+                        KOKO
+                      </div>
+                      <div className="min-w-0">
+                        <span className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white block">
+                          Koko Pay (3x 0%)
+                        </span>
+                        <span className="text-xs font-tech font-bold text-violet-700 dark:text-violet-300 block">
+                          3 × LKR {Math.round(price / 3).toLocaleString()}/mo
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      <i className="fa-solid fa-money-bill-wave text-base" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white block">
+                        Cash on Delivery
+                      </span>
+                      <span className="text-[11px] sm:text-xs text-amber-600 dark:text-amber-400 font-bold block">
+                        Matale Area Only
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. Delivery & Warranty Details Upfront Card */}
+              <div className="p-5 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-3">
+                  <h4 className="font-heading text-sm sm:text-base font-black uppercase tracking-wide text-slate-900 dark:text-white flex items-center gap-2">
+                    <span className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                      <i className="fa-solid fa-truck-fast text-sm" />
+                    </span>
+                    <span>Delivery &amp; Warranty Details</span>
+                  </h4>
+                  <span className="px-2.5 py-1 rounded-full bg-techla-500/15 text-techla-600 dark:text-cyan-400 text-[10px] sm:text-xs font-extrabold">
+                    Island-wide
+                  </span>
+                </div>
+
+                <div className="space-y-3 text-xs sm:text-sm">
+                  <div className="flex items-start gap-3">
+                    <span className="w-8 h-8 rounded-xl bg-techla-500/10 text-techla-600 dark:text-cyan-400 flex items-center justify-center shrink-0 mt-0.5">
+                      <i className="fa-solid fa-earth-asia text-sm" />
+                    </span>
+                    <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                      <strong className="text-slate-900 dark:text-white block">Island-wide Courier Delivery</strong>
+                      Fast &amp; safe delivery within 1–3 working days across Sri Lanka (Bank Transfer / HelaPay / Koko).
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3">
+                    <span className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                      <i className="fa-solid fa-hand-holding-dollar text-sm" />
+                    </span>
+                    <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                      <strong className="text-slate-900 dark:text-white block">Cash on Delivery (COD)</strong>
+                      {storeSettings.codAvailableArea}
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3">
+                    <span className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
+                      <i className="fa-solid fa-headset text-sm" />
+                    </span>
+                    <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                      <strong className="text-slate-900 dark:text-white block">Sales &amp; Warranty Support Hotline</strong>
+                      <a
+                        href={`tel:${String(storeSettings.hotlinePhone || '').replace(/\s+/g, '')}`}
+                        className="font-extrabold text-techla-600 dark:text-cyan-400 hover:underline"
+                      >
+                        {storeSettings.hotlinePhone}
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Full-Width Details Cards Container */}
+            <div className="bg-white dark:bg-[#071126] rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-white/10 shadow-sm p-5 sm:p-7 lg:p-8 space-y-6">
+
+            {/* Structured Hardware Specifications Chips (When Present) */}
+            {product.specs && (product.specs.processor || product.specs.ram || product.specs.storage || product.specs.graphics) && (
+              <div>
+                <h4 className="font-heading font-black text-base sm:text-lg text-slate-900 dark:text-white mb-3.5 flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-xl bg-techla-500/15 text-techla-600 dark:text-cyan-400 flex items-center justify-center">
+                    <i className="fa-solid fa-microchip text-sm" />
+                  </span>
+                  <span>Hardware Configuration</span>
                 </h4>
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs sm:text-sm">
+                  {product.specs.processor && (
+                    <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Processor</span>
+                      <span className="font-extrabold text-slate-900 dark:text-white">{product.specs.processor}</span>
+                    </div>
+                  )}
+                  {product.specs.ram && (
+                    <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Memory (RAM)</span>
+                      <span className="font-extrabold text-slate-900 dark:text-white">{product.specs.ram}</span>
+                    </div>
+                  )}
+                  {product.specs.storage && (
+                    <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Storage</span>
+                      <span className="font-extrabold text-slate-900 dark:text-white">{product.specs.storage}</span>
+                    </div>
+                  )}
+                  {product.specs.graphics && (
+                    <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Graphics</span>
+                      <span className="font-extrabold text-slate-900 dark:text-white">{product.specs.graphics}</span>
+                    </div>
+                  )}
+                  {product.specs.casing && (
+                    <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/10 sm:col-span-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block mb-0.5">Casing / Brand Options</span>
+                      <span className="font-extrabold text-slate-900 dark:text-white">{product.specs.casing}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Description / Overview Section (Larger, Clean & Comfortable to Read) */}
+            {product.description && (
+              <div className="border-t border-slate-200 dark:border-white/10 pt-6">
+                <h4 className="font-heading font-black text-base sm:text-lg text-slate-900 dark:text-white mb-3 flex items-center gap-2">
+                  <span className="w-8 h-8 rounded-xl bg-blue-500/15 text-blue-600 dark:text-cyan-400 flex items-center justify-center">
+                    <i className="fa-solid fa-align-left text-sm" />
+                  </span>
+                  <span>Product Description &amp; Key Specifications</span>
+                </h4>
+                <p className="text-sm sm:text-base text-slate-700 dark:text-slate-200 leading-7 sm:leading-8 whitespace-pre-line">
                   {product.description}
                 </p>
               </div>
@@ -482,6 +841,93 @@ export default function ProductDetailModal({ product, onClose }) {
                 </div>
               )}
             </div>
+            </div>
+
+            {/* RECOMMENDED PRODUCTS SECTION (Amazon / Tudo.lk Style) */}
+            {recommendedProducts.length > 0 && (
+              <div className="bg-white dark:bg-[#071126] rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-white/10 shadow-sm p-5 sm:p-7 lg:p-8 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-white/10 pb-3.5">
+                  <div>
+                    <h4 className="font-heading font-black text-base sm:text-xl text-slate-900 dark:text-white flex items-center gap-2">
+                      <span className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
+                        <i className="fa-solid fa-sparkles text-sm" />
+                      </span>
+                      <span>Recommended Products For You</span>
+                    </h4>
+                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                      Similar models &amp; popular companions you may also like
+                    </p>
+                  </div>
+                  <span className="text-xs font-bold text-techla-600 dark:text-cyan-400">
+                    Click any item to view details
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
+                  {recommendedProducts.map((rec) => {
+                    const recPrice = Number(rec.price) || 0;
+                    const recOrig = rec.originalPrice ? Number(rec.originalPrice) : null;
+                    const recDisc =
+                      rec.discount ||
+                      (recOrig && recOrig > recPrice
+                        ? Math.round(((recOrig - recPrice) / recOrig) * 100)
+                        : null);
+
+                    return (
+                      <button
+                        key={rec.id}
+                        type="button"
+                        onClick={() => handleSelectRecommended(rec)}
+                        className="group text-left rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 hover:border-techla-500/70 hover:shadow-lg p-3 sm:p-4 transition-all flex flex-col justify-between cursor-pointer active:scale-[0.98]"
+                      >
+                        <div>
+                          <div className="relative aspect-square rounded-xl bg-white dark:bg-[#050b18] border border-slate-200/70 dark:border-white/5 overflow-hidden flex items-center justify-center p-2.5 mb-3">
+                            {recDisc && (
+                              <span className="absolute top-2 left-2 z-10 px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] font-black uppercase shadow">
+                                {recDisc}% OFF
+                              </span>
+                            )}
+                            {rec.image ? (
+                              <img
+                                src={rec.image}
+                                alt={rec.title}
+                                loading="lazy"
+                                className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
+                              />
+                            ) : (
+                              <i className="fa-solid fa-box text-2xl text-slate-300" />
+                            )}
+                          </div>
+
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-techla-600 dark:text-cyan-400 block truncate">
+                            {rec.category}
+                          </span>
+                          <h5 className="font-heading text-xs sm:text-sm font-bold text-slate-900 dark:text-white group-hover:text-techla-600 dark:group-hover:text-cyan-400 line-clamp-2 mt-0.5 leading-snug">
+                            {rec.title}
+                          </h5>
+                        </div>
+
+                        <div className="pt-2.5 mt-2.5 border-t border-slate-200/70 dark:border-white/10 flex items-end justify-between gap-2">
+                          <div>
+                            {recOrig && recOrig > recPrice && (
+                              <span className="text-[10px] text-slate-400 line-through block font-tech leading-none">
+                                LKR {recOrig.toLocaleString()}
+                              </span>
+                            )}
+                            <span className="font-tech text-xs sm:text-base font-black text-slate-900 dark:text-white">
+                              LKR {recPrice.toLocaleString()}
+                            </span>
+                          </div>
+                          <span className="w-7 h-7 rounded-lg bg-techla-600/10 group-hover:bg-techla-600 text-techla-600 dark:text-cyan-400 group-hover:text-white flex items-center justify-center transition-colors shrink-0">
+                            <i className="fa-solid fa-arrow-right text-[10px]" />
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -491,7 +937,9 @@ export default function ProductDetailModal({ product, onClose }) {
         isOpen={isDirectCheckoutOpen}
         directItem={{
           id: product.id,
-          title: title,
+          productId: product.id,
+          variantLabel: activeVariant ? activeVariant.label : null,
+          title: effectiveTitle,
           price: price,
           quantity: safeQty,
           qty: safeQty,
@@ -508,7 +956,7 @@ export default function ProductDetailModal({ product, onClose }) {
         onClose={() => setIsQuotationOpen(false)}
         items={[
           {
-            title: title,
+            title: effectiveTitle,
             price: price,
             quantity: safeQty,
             condition: product.condition,

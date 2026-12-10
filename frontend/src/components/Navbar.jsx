@@ -265,12 +265,23 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
             </Link>
             <Link
               to="/track-order"
-              className="text-slate-700 dark:text-slate-200 hover:text-techla-600 dark:hover:text-cyan-400 transition-colors flex items-center gap-1"
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 transition-all flex items-center gap-1.5"
             >
               <i className="fa-solid fa-truck-fast text-[11px] text-emerald-500" />
               <span>{user ? 'My Orders' : 'Track Order'}</span>
             </Link>
           </nav>
+
+          {/* Compact Track / My Orders Button for Mobile & Tablet/Laptop (< xl) so it's ALWAYS 1-click visible */}
+          <Link
+            to="/track-order"
+            className="xl:hidden h-9 sm:h-10 px-2.5 sm:px-3 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-95 shrink-0"
+            title={user ? 'My Orders & Feedback' : 'Track Order & Feedback'}
+            aria-label={user ? 'My Orders' : 'Track Order'}
+          >
+            <i className="fa-solid fa-truck-fast text-emerald-500 text-xs sm:text-sm" />
+            <span className="hidden sm:inline">{user ? 'My Orders' : 'Track Order'}</span>
+          </Link>
 
           {/* Search Icon Trigger Button (Click to Open / Close Search Bar) */}
           <button
@@ -313,17 +324,18 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
                 </Link>
               ) : null}
 
-              {/* Single Letter Avatar Circle (Sense.lk / Modern Google Style) */}
-              <div
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-techla-600 to-cyan-500 text-white font-black text-xs sm:text-sm flex items-center justify-center shadow-md shadow-techla-500/20 uppercase ring-2 ring-white/10 select-none"
-                title={user.name || user.email}
+              {/* Single Letter Avatar Circle (Click opens My Orders) */}
+              <Link
+                to="/my-orders"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-techla-600 to-cyan-500 text-white font-black text-xs sm:text-sm flex items-center justify-center shadow-md shadow-techla-500/20 uppercase ring-2 ring-white/10 select-none hover:scale-105 transition-transform"
+                title={`My Orders (${user.name || user.email})`}
               >
                 {user.avatar ? (
                   <img src={user.avatar} alt="User" className="w-full h-full object-cover rounded-xl" referrerPolicy="no-referrer" />
                 ) : (
                   (user.name || user.email || 'U').charAt(0).toUpperCase()
                 )}
-              </div>
+              </Link>
 
               <button
                 onClick={logout}

@@ -84,15 +84,16 @@ export default function AdminDashboard() {
   const [productFormError, setProductFormError] = useState('');
   const [compressingImage, setCompressingImage] = useState(false);
   const [compressingGallery, setCompressingGallery] = useState(false);
+  const [compressingVariantIdx, setCompressingVariantIdx] = useState(null);
   const [imageCompressionInfo, setImageCompressionInfo] = useState(null);
 
   // Settings & Security State
   const [siteSettings, setSiteSettings] = useState({
     hotlinePhone: '+94 77 123 4567',
     whatsappNumber: '94771234567',
-    storeEmail: 'sales@techla.lk',
+    storeEmail: 'support@techla.lk',
     noticeBanner: 'Island-wide Cash on Delivery | Direct Authorized Agent Barcode Warranty | Showroom Pickup Available',
-    showroomAddress: 'Colombo, Sri Lanka',
+    showroomAddress: 'No. 13/6, Nugapitiya, Matale',
     bankName: 'Commercial Bank of Ceylon',
     accountName: 'TECHLA (PVT) LTD',
     accountNumber: '100012345678',
@@ -127,6 +128,7 @@ export default function AdminDashboard() {
     image: '',
     images: [],
     imagesInput: '',
+    variants: [],
     description: '',
     featured: false,
   };
@@ -723,6 +725,36 @@ export default function AdminDashboard() {
         combinedImages.unshift(coverImg);
       }
 
+      // Sanitize & validate optional product options / packages / variants
+      const rawVariants = Array.isArray(formData.variants) ? formData.variants : [];
+      const cleanedVariants = [];
+      for (let i = 0; i < rawVariants.length; i++) {
+        const v = rawVariants[i];
+        const label = String(v?.label || '').trim();
+        const vPrice = Number(v?.price);
+        const vOrig = v?.originalPrice ? Number(v.originalPrice) : null;
+        if (!label && !v?.price) continue; // skip completely blank rows
+        if (!label) {
+          setProductFormError(`Option #${i + 1}: Please enter an option/package name (e.g. CPU Only, 256GB, 16GB RAM).`);
+          return;
+        }
+        if (!Number.isFinite(vPrice) || vPrice <= 0) {
+          setProductFormError(`Option "${label}": Please enter a valid selling price greater than LKR 0.`);
+          return;
+        }
+        if (vOrig !== null && (!Number.isFinite(vOrig) || vOrig < vPrice)) {
+          setProductFormError(`Option "${label}": Regular price must be greater than or equal to selling price.`);
+          return;
+        }
+        const vImages = Array.isArray(v.images) ? v.images.filter(Boolean) : [];
+        cleanedVariants.push({
+          label,
+          price: vPrice,
+          ...(vOrig && vOrig > vPrice ? { originalPrice: vOrig } : {}),
+          ...(vImages.length > 0 ? { images: vImages } : {}),
+        });
+      }
+
       const payload = {
         title: formData.title,
         itemCode: formData.itemCode ? formData.itemCode.trim() : '',
@@ -738,6 +770,10 @@ export default function AdminDashboard() {
         images: combinedImages,
         description: formData.description,
         featured: formData.featured,
+        specs: {
+          ...(editingProduct?.specs && typeof editingProduct.specs === 'object' ? editingProduct.specs : {}),
+          variants: cleanedVariants,
+        },
       };
 
       const url = editingProduct
@@ -792,6 +828,14 @@ export default function AdminDashboard() {
       image: p.image || '',
       images: existingImages,
       imagesInput: '',
+      variants: Array.isArray(p.specs?.variants)
+        ? p.specs.variants.map((v) => ({
+            label: v.label || '',
+            price: v.price !== undefined ? String(v.price) : '',
+            originalPrice: v.originalPrice ? String(v.originalPrice) : '',
+            images: Array.isArray(v.images) ? v.images : [],
+          }))
+        : [],
       description: p.description || '',
       featured: p.featured || false,
     });
@@ -1672,6 +1716,249 @@ export default function AdminDashboard() {
                       className="w-full px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 text-xs font-mono"
                     />
                   </div>
+                </div>
+
+                {/* UNIVERSAL PRODUCT OPTIONS / PACKAGES / VARIANTS BUILDER (PCs, Laptops, Phones, Appliances) */}
+                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200 dark:border-white/10 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <label className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-white flex items-center gap-1.5">
+                        <i className="fa-solid fa-layer-group text-techla-500" />
+                        <span>Product Options / Packages / Variants (Optional)</span>
+                      </label>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        Add selectable options with separate prices &amp; photos — e.g. PC packages (CPU Only / Full Set 19&quot;, 22&quot;, 24&quot;), Laptop RAM/SSD tiers, Phone storage (128GB / 256GB), or Appliance sizes.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            variants: [
+                              ...(prev.variants || []),
+                              { label: '', price: prev.price || '', originalPrice: '', images: [] },
+                            ],
+                          }))
+                        }
+                        className="px-3 py-1.5 rounded-xl bg-techla-600 hover:bg-techla-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-sm"
+                      >
+                        <i className="fa-solid fa-plus text-[10px]" />
+                        <span>Add Option</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            variants: [
+                              { label: 'CPU Only', price: prev.price || '', originalPrice: prev.originalPrice || '', images: [] },
+                              { label: 'Full Set + 19" Square Monitor', price: '', originalPrice: '', images: [] },
+                              { label: 'Full Set + 22" Wide Monitor', price: '', originalPrice: '', images: [] },
+                              { label: 'Full Set + 24" Wide Monitor', price: '', originalPrice: '', images: [] },
+                            ],
+                          }))
+                        }
+                        className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-white/10 hover:border-techla-500 border border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200 text-[10px] font-bold"
+                        title="Pre-fill 4 Desktop PC Monitor Packages"
+                      >
+                        🖥️ PC Preset
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            variants: [
+                              { label: '8GB RAM / 256GB SSD', price: prev.price || '', originalPrice: '', images: [] },
+                              { label: '16GB RAM / 512GB SSD', price: '', originalPrice: '', images: [] },
+                              { label: '16GB RAM / 1TB SSD', price: '', originalPrice: '', images: [] },
+                            ],
+                          }))
+                        }
+                        className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-white/10 hover:border-techla-500 border border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200 text-[10px] font-bold"
+                        title="Pre-fill Laptop RAM/SSD Tiers"
+                      >
+                        💻 Laptop Preset
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormData((prev) => ({
+                            ...prev,
+                            variants: [
+                              { label: '128GB', price: prev.price || '', originalPrice: '', images: [] },
+                              { label: '256GB', price: '', originalPrice: '', images: [] },
+                              { label: '512GB', price: '', originalPrice: '', images: [] },
+                            ],
+                          }))
+                        }
+                        className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-white/10 hover:border-techla-500 border border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200 text-[10px] font-bold"
+                        title="Pre-fill Phone Storage Options"
+                      >
+                        📱 Storage Preset
+                      </button>
+                    </div>
+                  </div>
+
+                  {Array.isArray(formData.variants) && formData.variants.length > 0 && (
+                    <div className="space-y-2.5 pt-1">
+                      {formData.variants.map((variant, vIdx) => (
+                        <div
+                          key={vIdx}
+                          className="p-3 rounded-2xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 space-y-2.5"
+                        >
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end text-xs">
+                            <div className="sm:col-span-5">
+                              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                                Option #{vIdx + 1} Name *
+                              </label>
+                              <input
+                                type="text"
+                                placeholder='e.g. CPU Only, Full Set 22", 256GB, 16GB RAM'
+                                value={variant.label}
+                                onChange={(e) => {
+                                  const next = [...formData.variants];
+                                  next[vIdx] = { ...next[vIdx], label: e.target.value };
+                                  setFormData({ ...formData, variants: next });
+                                }}
+                                className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-bold"
+                              />
+                            </div>
+
+                            <div className="sm:col-span-3">
+                              <label className="block text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-1">
+                                Selling Price (LKR) *
+                              </label>
+                              <input
+                                type="number"
+                                placeholder="e.g. 37930"
+                                value={variant.price}
+                                onChange={(e) => {
+                                  const next = [...formData.variants];
+                                  next[vIdx] = { ...next[vIdx], price: e.target.value };
+                                  setFormData({ ...formData, variants: next });
+                                }}
+                                className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-emerald-500/30 text-xs font-bold"
+                              />
+                            </div>
+
+                            <div className="sm:col-span-3">
+                              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                                Regular Price (Optional)
+                              </label>
+                              <input
+                                type="number"
+                                placeholder="Strike price"
+                                value={variant.originalPrice}
+                                onChange={(e) => {
+                                  const next = [...formData.variants];
+                                  next[vIdx] = { ...next[vIdx], originalPrice: e.target.value };
+                                  setFormData({ ...formData, variants: next });
+                                }}
+                                className="w-full px-3 py-2 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs"
+                              />
+                            </div>
+
+                            <div className="sm:col-span-1 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const next = formData.variants.filter((_, i) => i !== vIdx);
+                                  setFormData({ ...formData, variants: next });
+                                }}
+                                className="w-8 h-8 rounded-xl bg-rose-500/10 hover:bg-rose-500 text-rose-500 hover:text-white flex items-center justify-center transition-colors"
+                                title="Remove option"
+                              >
+                                <i className="fa-solid fa-trash-can text-xs" />
+                              </button>
+                            </div>
+                          </div>
+
+                          {/* Optional Option-Specific Photos Upload */}
+                          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-white/5">
+                            <label className="cursor-pointer px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-techla-600 hover:text-white text-slate-700 dark:text-slate-200 text-[10px] font-bold inline-flex items-center gap-1.5 transition-colors">
+                              <i className={`fa-solid ${compressingVariantIdx === vIdx ? 'fa-spinner fa-spin' : 'fa-images'}`} />
+                              <span>
+                                {compressingVariantIdx === vIdx
+                                  ? 'Optimizing...'
+                                  : `+ Option Photos (${variant.images?.length || 0})`}
+                              </span>
+                              <input
+                                type="file"
+                                multiple
+                                accept="image/*"
+                                className="hidden"
+                                disabled={compressingVariantIdx === vIdx}
+                                onChange={async (e) => {
+                                  const files = Array.from(e.target.files || []);
+                                  if (files.length === 0) return;
+                                  setCompressingVariantIdx(vIdx);
+                                  try {
+                                    const compressed = [];
+                                    for (const f of files) {
+                                      const res = await compressAndOptimizeImage(f);
+                                      compressed.push(res.dataUrl);
+                                    }
+                                    setFormData((prev) => {
+                                      const next = [...(prev.variants || [])];
+                                      const curImgs = Array.isArray(next[vIdx]?.images) ? next[vIdx].images : [];
+                                      next[vIdx] = { ...next[vIdx], images: [...curImgs, ...compressed] };
+                                      return { ...prev, variants: next };
+                                    });
+                                  } catch (err) {
+                                    alert('Failed to optimize option photos: ' + err.message);
+                                  } finally {
+                                    setCompressingVariantIdx(null);
+                                    e.target.value = '';
+                                  }
+                                }}
+                              />
+                            </label>
+
+                            {Array.isArray(variant.images) && variant.images.length > 0 ? (
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                {variant.images.map((vImg, viIdx) => (
+                                  <div
+                                    key={viIdx}
+                                    className="relative w-9 h-9 rounded-lg overflow-hidden border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-900"
+                                  >
+                                    <img src={vImg} alt="" className="w-full h-full object-contain" />
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setFormData((prev) => {
+                                          const next = [...(prev.variants || [])];
+                                          next[vIdx] = {
+                                            ...next[vIdx],
+                                            images: (next[vIdx].images || []).filter((_, k) => k !== viIdx),
+                                          };
+                                          return { ...prev, variants: next };
+                                        });
+                                      }}
+                                      className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-600 text-white text-[9px] flex items-center justify-center shadow"
+                                      title="Remove option photo"
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-[10px] text-slate-400">
+                                Uses main product photos if empty
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -2745,7 +3032,7 @@ export default function AdminDashboard() {
                     value={siteSettings.storeEmail}
                     onChange={(e) => setSiteSettings({ ...siteSettings, storeEmail: e.target.value })}
                     className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
-                    placeholder="sales@techla.lk"
+                    placeholder="support@techla.lk"
                   />
                 </div>
 

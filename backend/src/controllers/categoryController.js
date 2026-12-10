@@ -245,9 +245,11 @@ const DEFAULT_STORE_CARDS = [
         title: 'SUBCATEGORIES',
         items: [
           'Mobile Phones',
-          'Laptops & Computers',
-          'Smart TVs & Audio',
+          'Laptops',
+          'Desktop CPUs',
+          'Desktop Full Sets',
           'Computer Hardware & Parts',
+          'Smart TVs & Audio',
           'Smart Boards',
           'Tablets & iPads',
           'Projectors & Displays',

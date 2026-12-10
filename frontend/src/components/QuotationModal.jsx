@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 
 export default function QuotationModal({ isOpen, onClose, items, totalAmount }) {
   const [customerName, setCustomerName] = useState('');
@@ -18,22 +19,15 @@ export default function QuotationModal({ isOpen, onClose, items, totalAmount }) 
     window.print();
   };
 
-  return (
-    <div className="fixed inset-0 z-[600] flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto">
+  const modalEl = (
+    <div
+      className="fixed inset-0 flex items-center justify-center p-2 sm:p-4 md:p-6 overflow-y-auto"
+      style={{ zIndex: 10050 }}
+    >
       {/* Backdrop */}
       <div className="fixed inset-0 bg-black/85 backdrop-blur-sm" onClick={onClose} />
 
-      {/* Floating High-Visibility Close Button - Always on Top */}
-      <button
-        onClick={onClose}
-        aria-label="Close Quotation"
-        className="fixed top-3 right-3 sm:top-5 sm:right-6 z-[650] px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full bg-rose-600 hover:bg-rose-700 active:scale-95 text-white font-extrabold text-xs sm:text-sm tracking-wide shadow-2xl ring-4 ring-black/50 border border-white/30 flex items-center gap-1.5 cursor-pointer print:hidden transition-all"
-      >
-        <i className="fa-solid fa-xmark text-sm sm:text-base" />
-        <span>CLOSE (✕)</span>
-      </button>
-
-      <div className="relative w-full max-w-4xl bg-white text-slate-900 rounded-2xl sm:rounded-3xl shadow-2xl z-10 my-auto overflow-hidden max-h-[92vh] flex flex-col">
+      <div className="relative w-full max-w-4xl bg-white text-slate-900 rounded-2xl sm:rounded-3xl shadow-2xl z-10 my-auto overflow-hidden max-h-[92dvh] flex flex-col">
         
         {/* Controls Bar (Not Printed) */}
         <div className="print:hidden px-3.5 sm:px-6 py-3 bg-slate-900 text-white flex items-center justify-between shrink-0 sticky top-0 z-20">
@@ -197,7 +191,7 @@ export default function QuotationModal({ isOpen, onClose, items, totalAmount }) 
                     TECHLA (PVT) LTD • Authorized Sourcing Partner for Home Appliances, Consumer Electronics, Computers & CCTV Systems.
                   </p>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Colombo, Sri Lanka • Hotline: +94 77 123 4567 • Web: www.techla.lk
+                    No. 13/6, Nugapitiya, Matale • Email: support@techla.lk • Web: www.techla.lk
                   </p>
                 </div>
 
@@ -319,4 +313,6 @@ export default function QuotationModal({ isOpen, onClose, items, totalAmount }) 
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalEl, document.body) : modalEl;
 }

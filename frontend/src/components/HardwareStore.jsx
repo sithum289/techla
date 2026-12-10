@@ -26,6 +26,8 @@ export default function HardwareStore({
   );
   const [loading, setLoading] = useState(!(Array.isArray(initialCached) && initialCached.length > 0));
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [selectedProductVariantIdx, setSelectedProductVariantIdx] = useState(0);
+  const [cardVariantIdx, setCardVariantIdx] = useState({});
   const [quotationProduct, setQuotationProduct] = useState(null);
   const [ratingsSummary, setRatingsSummary] = useState(() => getCachedRatingsSummary() || {});
 
@@ -129,14 +131,18 @@ export default function HardwareStore({
           matchesCategory = productBelongsToCard(item.category, matchedStoreCard);
         }
 
-        // Smart Alias and Subcategory Matching
-        if (!matchesCategory && !matchedStoreCard) {
+        // Check if activeCategory is an exact known subcategory in storeCards (prevent cross-matching e.g. Hardware vs Desktop CPUs)
+        const allKnownSubs = cardsList.flatMap((c) => (c.subcategories || []).map((s) => s.toLowerCase()));
+        const isExactKnownSub = allKnownSubs.includes(activeCat);
+
+        // Smart Alias and Subcategory Matching (only for broad/legacy Mega Menu links, not exact known subcategories)
+        if (!matchesCategory && !matchedStoreCard && !isExactKnownSub) {
           if (activeCat.includes('mobile') || activeCat.includes('gadget') || activeCat.includes('phone') || activeCat.includes('smartphones')) {
             matchesCategory = itemCat.includes('mobile') || itemCat.includes('phone') || itemCat.includes('gadget');
           } else if (activeCat.includes('laptop') || activeCat.includes('notebook')) {
             matchesCategory = itemCat.includes('laptop') || itemCat.includes('notebook');
           } else if (activeCat.includes('computer') || activeCat.includes('pc') || activeCat.includes('hardware')) {
-            matchesCategory = itemCat.includes('computer') || itemCat.includes('hardware') || itemCat.includes('pc');
+            matchesCategory = itemCat.includes('computer') || itemCat.includes('hardware') || itemCat.includes('pc') || itemCat.includes('desktop');
           } else if (activeCat.includes('electronic') || activeCat.includes('appliance') || activeCat.includes('fridge') || activeCat.includes('wash') || activeCat.includes('kitchen')) {
             matchesCategory = itemCat.includes('electronic') || itemCat.includes('appliance') || itemCat.includes('refrigerator') || itemCat.includes('washing') || itemCat.includes('kitchen');
           } else if (activeCat.includes('audio') || activeCat.includes('visual') || activeCat.includes('tv') || activeCat.includes('headphone') || activeCat.includes('sound')) {
@@ -378,9 +384,9 @@ export default function HardwareStore({
 
                         {sidebarSubs.map((subName) => {
                           const count = dbProducts.filter((p) => {
-                            const itemCat = (p.category || '').toLowerCase();
-                            const targetCat = subName.toLowerCase();
-                            return itemCat === targetCat || itemCat.includes(targetCat) || targetCat.includes(itemCat);
+                            const itemCat = (p.category || '').toLowerCase().trim();
+                            const targetCat = subName.toLowerCase().trim();
+                            return itemCat === targetCat;
                           }).length;
                           const isSubActive = (activeCategory || '').toLowerCase() === subName.toLowerCase();
                           return (
@@ -519,9 +525,48 @@ export default function HardwareStore({
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-5">
                 {filteredProducts.map((item) => {
-                  const discountPct = item.discount || (item.originalPrice && item.originalPrice > item.price
-                    ? Math.round(((item.originalPrice - item.price) / item.originalPrice) * 100)
-                    : null);
+                  const variants = Array.isArray(item.specs?.variants) ? item.specs.variants : [];
+                  const activeVarIdx = variants.length > 0 ? (cardVariantIdx[item.id] ?? 0) : 0;
+                  const activeVariant = variants.length > 0 ? variants[activeVarIdx] || variants[0] : null;
+                  const displayPrice = activeVariant ? Number(activeVariant.price) : Number(item.price);
+                  const displayOriginal = activeVariant
+                    ? activeVariant.originalPrice
+                      ? Number(activeVariant.originalPrice)
+                      : null
+                    : item.originalPrice
+                    ? Number(item.originalPrice)
+                    : null;
+                  const displayImage =
+                    (activeVariant && Array.isArray(activeVariant.images) && activeVariant.images[0]) ||
+                    item.image;
+                  const displayPhotoCount =
+                    activeVariant && Array.isArray(activeVariant.images) && activeVariant.images.length > 0
+                      ? activeVariant.images.length
+                      : item.images?.length || 0;
+                  const displayTitle = activeVariant ? `${item.title} (${activeVariant.label})` : item.title;
+                  const discountPct =
+                    displayOriginal && displayOriginal > displayPrice
+                      ? Math.round(((displayOriginal - displayPrice) / displayOriginal) * 100)
+                      : !activeVariant && item.discount
+                      ? item.discount
+                      : null;
+
+                  const effectiveCartItem = activeVariant
+                    ? {
+                        ...item,
+                        id: `${item.id}__${activeVariant.label}`,
+                        productId: item.id,
+                        variantLabel: activeVariant.label,
+                        title: displayTitle,
+                        price: displayPrice,
+                        image: displayImage,
+                      }
+                    : item;
+
+                  const openItemModal = () => {
+                    setSelectedProductVariantIdx(activeVarIdx);
+                    setSelectedProduct(item);
+                  };
 
                   return (
                     <div
@@ -531,7 +576,7 @@ export default function HardwareStore({
                       <div>
                         {/* Image Showcase Box */}
                         <div
-                          onClick={() => setSelectedProduct(item)}
+                          onClick={openItemModal}
                           className="relative aspect-square rounded-xl sm:rounded-2xl bg-slate-50 dark:bg-white/5 overflow-hidden border border-slate-200/80 dark:border-white/5 cursor-pointer flex items-center justify-center p-2 sm:p-3"
                         >
                           {/* Badges */}
@@ -553,10 +598,10 @@ export default function HardwareStore({
                             )}
                           </div>
 
-                          {item.image ? (
+                          {displayImage ? (
                             <img
-                              src={item.image}
-                              alt={item.title}
+                              src={displayImage}
+                              alt={displayTitle}
                               loading="lazy"
                               decoding="async"
                               className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
@@ -565,9 +610,9 @@ export default function HardwareStore({
                             <i className="fa-solid fa-box text-2xl sm:text-3xl text-slate-300 dark:text-slate-600" />
                           )}
 
-                          {item.images && item.images.length > 1 && (
+                          {displayPhotoCount > 1 && (
                             <div className="absolute bottom-1.5 right-1.5 px-1 py-0.5 rounded bg-black/60 text-white text-[8px] font-bold flex items-center gap-0.5">
-                              <i className="fa-solid fa-images text-[7px]" /> {item.images.length}
+                              <i className="fa-solid fa-images text-[7px]" /> {displayPhotoCount}
                             </div>
                           )}
                         </div>
@@ -575,7 +620,7 @@ export default function HardwareStore({
                         {/* Item Details */}
                         <div className="mt-2 sm:mt-3 space-y-1">
                           <div className="flex items-center justify-between text-[10px] text-slate-400">
-                            <span className="font-bold text-techla-600 dark:text-cyanGlow uppercase tracking-wider truncate max-w-[90px] sm:max-w-[150px]">
+                            <span className="font-bold text-techla-600 dark:text-cyanGlow uppercase tracking-wider truncate max-w-[100px] sm:max-w-[165px]">
                               {item.category}
                             </span>
                             {item.brand && (
@@ -586,11 +631,41 @@ export default function HardwareStore({
                           </div>
 
                           <h4
-                            onClick={() => setSelectedProduct(item)}
+                            onClick={openItemModal}
                             className="font-heading text-xs sm:text-sm font-bold text-slate-900 dark:text-white group-hover:text-techla-600 dark:group-hover:text-cyanGlow transition-colors line-clamp-2 cursor-pointer leading-tight min-h-[32px] sm:min-h-[40px]"
                           >
                             {item.title}
                           </h4>
+
+                          {/* Direct 1-Click Option / Monitor Switcher RIGHT ON THE CARD */}
+                          {variants.length > 1 && (
+                            <div className="pt-1 flex flex-wrap gap-1">
+                              {variants.map((v, vIdx) => {
+                                const isSel = activeVarIdx === vIdx;
+                                const shortLabel = (v.label || '')
+                                  .replace(/^Full Set \+ /i, '')
+                                  .replace(/ Monitor$/i, '');
+                                return (
+                                  <button
+                                    key={v.label || vIdx}
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setCardVariantIdx((prev) => ({ ...prev, [item.id]: vIdx }));
+                                    }}
+                                    className={`px-1.5 sm:px-2 py-0.5 rounded-md text-[9px] sm:text-[10px] font-extrabold border transition-all ${
+                                      isSel
+                                        ? 'bg-techla-600 text-white border-techla-600 shadow-sm'
+                                        : 'bg-slate-100 dark:bg-white/5 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/10 hover:border-techla-500/60'
+                                    }`}
+                                    title={`${v.label} — LKR ${Number(v.price).toLocaleString()}`}
+                                  >
+                                    {shortLabel}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
 
                           {ratingsSummary[item.id] && ratingsSummary[item.id].count > 0 && (
                             <div className="flex items-center gap-1 pt-0.5 text-[10px]">
@@ -610,13 +685,13 @@ export default function HardwareStore({
                       <div className="pt-2 sm:pt-3 border-t border-slate-100 dark:border-white/5 mt-2 space-y-1.5 sm:space-y-2.5">
                         <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-0.5">
                           <div>
-                            {item.originalPrice && item.originalPrice > item.price && (
+                            {displayOriginal && displayOriginal > displayPrice && (
                               <span className="text-[10px] text-slate-400 line-through block font-tech leading-none">
-                                LKR {Number(item.originalPrice).toLocaleString()}
+                                LKR {displayOriginal.toLocaleString()}
                               </span>
                             )}
                             <span className="text-xs sm:text-base font-extrabold font-tech text-slate-900 dark:text-white">
-                              LKR {Number(item.price).toLocaleString()}
+                              LKR {displayPrice.toLocaleString()}
                             </span>
                           </div>
                           <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-bold hidden sm:inline">
@@ -628,7 +703,7 @@ export default function HardwareStore({
                           <div className="grid grid-cols-2 gap-1 sm:gap-2">
                             <button
                               onClick={() => {
-                                addToCart(item, false);
+                                addToCart(effectiveCartItem, false);
                               }}
                               disabled={!item.inStock}
                               className={`py-1.5 sm:py-2 px-1 rounded-lg sm:rounded-xl text-white font-bold text-[10px] sm:text-xs flex items-center justify-center gap-1 shadow transition-all ${
@@ -642,7 +717,7 @@ export default function HardwareStore({
                             </button>
 
                             <button
-                              onClick={() => checkoutWhatsApp(item)}
+                              onClick={() => checkoutWhatsApp(effectiveCartItem)}
                               className="py-1.5 sm:py-2 px-1 rounded-lg sm:rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-bold text-[10px] sm:text-xs flex items-center justify-center gap-1 transition-all"
                             >
                               <i className="fa-brands fa-whatsapp text-xs" />
@@ -651,7 +726,7 @@ export default function HardwareStore({
                           </div>
 
                           <button
-                            onClick={() => setQuotationProduct(item)}
+                            onClick={() => setQuotationProduct(effectiveCartItem)}
                             className="w-full py-1 px-1 rounded-lg sm:rounded-xl bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-cyan-400 border border-blue-500/30 font-bold text-[9px] sm:text-[11px] flex items-center justify-center gap-1 transition-all cursor-pointer"
                             title="Generate instant official PDF quotation"
                           >
@@ -676,6 +751,7 @@ export default function HardwareStore({
       {selectedProduct && (
         <ProductDetailModal
           product={selectedProduct}
+          initialVariantIdx={selectedProductVariantIdx}
           onClose={() => setSelectedProduct(null)}
         />
       )}

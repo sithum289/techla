@@ -62,7 +62,7 @@ exports.createOrder = async (req, res) => {
     const dbProducts = productIds.length > 0
       ? await prisma.product.findMany({
           where: { id: { in: productIds } },
-          select: { id: true, title: true, price: true },
+          select: { id: true, title: true, price: true, specs: true },
         })
       : [];
     const productMap = new Map(dbProducts.map((p) => [p.id, p]));
@@ -71,9 +71,22 @@ exports.createOrder = async (req, res) => {
     const sanitizedItems = [];
     for (const item of items) {
       const dbProd = item.productId ? productMap.get(item.productId) : null;
-      const title = dbProd ? dbProd.title : String(item.title || '').trim();
-      // Always trust the real Database price when the product exists in DB
-      const price = dbProd ? Number(dbProd.price) : Number(item.price);
+      const variants = dbProd && Array.isArray(dbProd.specs?.variants) ? dbProd.specs.variants : [];
+      const matchedVariant = item.variantLabel
+        ? variants.find((v) => v && String(v.label).trim() === String(item.variantLabel).trim())
+        : null;
+
+      const title = dbProd
+        ? matchedVariant
+          ? `${dbProd.title} (${matchedVariant.label})`
+          : dbProd.title
+        : String(item.title || '').trim();
+      // Always trust the real Database price (or DB variant price) when the product exists in DB
+      const price = dbProd
+        ? matchedVariant
+          ? Number(matchedVariant.price)
+          : Number(dbProd.price)
+        : Number(item.price);
       const quantity = Number(item.quantity);
       if (!title || !Number.isFinite(price) || price < 0 || !Number.isInteger(quantity) || quantity < 1) {
         return res.status(400).json({ error: 'Invalid product item, price, or quantity in order' });

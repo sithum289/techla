@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../constants/api';
+import { getRecentOrders, saveRecentOrder, removeRecentOrder } from '../utils/recentOrders';
 
 const STATUS_STEPS = [
   { key: 'PENDING', label: 'Order Placed', icon: 'fa-receipt' },
@@ -57,6 +58,7 @@ export default function OrderTrackingPage() {
   const [trackedOrder, setTrackedOrder] = useState(null);
   const [trackLoading, setTrackLoading] = useState(false);
   const [trackError, setTrackError] = useState('');
+  const [recentDeviceOrders, setRecentDeviceOrders] = useState(() => getRecentOrders());
 
   // Logged-in User Orders State
   const [myOrders, setMyOrders] = useState([]);
@@ -115,6 +117,8 @@ export default function OrderTrackingPage() {
         setTrackError(data.error || 'Order not found. Please check your Order ID and Phone Number.');
       } else {
         setTrackedOrder(data);
+        saveRecentOrder(data);
+        setRecentDeviceOrders(getRecentOrders());
         // Auto-open the 1-5 Star Rating & Feedback form for the first unreviewed product on a DELIVERED order
         if (data.status === 'DELIVERED' && Array.isArray(data.items)) {
           const reviewedIds = new Set((data.reviews || []).map((r) => r.productId));
@@ -601,6 +605,65 @@ export default function OrderTrackingPage() {
           </div>
         )}
       </form>
+
+      {/* Recent Guest Orders Saved on This Device (1-Click Track even if customer forgot Order ID!) */}
+      {recentDeviceOrders.length > 0 && (
+        <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
+              <i className="fa-solid fa-clock-rotate-left text-techla-500" />
+              <span>Recent Orders on This Device ({recentDeviceOrders.length})</span>
+            </h2>
+            <span className="text-[10px] font-semibold text-slate-400">
+              Tap any order to check live status &amp; leave feedback
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {recentDeviceOrders.map((rec) => (
+              <div
+                key={rec.id || rec.shortId}
+                className="p-3 rounded-2xl bg-slate-50 dark:bg-white/[0.03] border border-slate-200/80 dark:border-white/10 hover:border-techla-500/50 transition-all flex items-center justify-between gap-2.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOrderIdInput(rec.shortId);
+                    setPhoneInput(rec.phone);
+                    runTrackLookup(rec.shortId, rec.phone);
+                  }}
+                  className="text-left min-w-0 flex-1 space-y-0.5"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-black text-techla-600 dark:text-cyan-400">
+                      #{rec.shortId}
+                    </span>
+                    <span className="text-[10px] text-slate-400">
+                      {new Date(rec.createdAt).toLocaleDateString()}
+                    </span>
+                  </div>
+                  <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
+                    {rec.itemSummary}
+                  </p>
+                  <p className="text-[11px] font-tech font-bold text-emerald-600 dark:text-emerald-400">
+                    LKR {Number(rec.totalAmount || 0).toLocaleString()} • Check Status →
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setRecentDeviceOrders(removeRecentOrder(rec.id || rec.shortId))}
+                  className="w-7 h-7 rounded-lg bg-slate-200/60 dark:bg-white/10 hover:bg-rose-500 hover:text-white text-slate-400 flex items-center justify-center shrink-0 transition-colors"
+                  title="Remove from this device"
+                  aria-label="Remove saved order"
+                >
+                  <i className="fa-solid fa-xmark text-xs" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Tracked Order Result */}
       {trackedOrder && (

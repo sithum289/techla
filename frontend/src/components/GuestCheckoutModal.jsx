@@ -11,6 +11,7 @@ import {
   isValidAddress,
   cleanPhone,
 } from '../utils/validators';
+import { saveRecentOrder } from '../utils/recentOrders';
 
 export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
   const { cartItems, totalAmount, clearCart, setIsCartOpen } = useCart();
@@ -33,7 +34,9 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
   const checkoutItems = isDirect
     ? [
         {
-          id: directItem.id,
+          id: directItem.productId || directItem.id,
+          productId: directItem.productId || directItem.id,
+          variantLabel: directItem.variantLabel || null,
           title: directItem.title,
           price: directItem.price,
           quantity: safeDirectQty,
@@ -150,7 +153,8 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
         paymentReceipt,
         totalAmount: checkoutTotal,
         items: checkoutItems.map((item) => ({
-          productId: item.id || null,
+          productId: item.productId || (typeof item.id === 'string' && item.id.includes('__') ? item.id.split('__')[0] : item.id) || null,
+          variantLabel: item.variantLabel || null,
           title: item.title,
           price: item.price,
           quantity: item.quantity || item.qty || 1,
@@ -170,6 +174,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
       if (!res.ok) throw new Error(data.error || 'Failed to place order');
 
       setOrderSuccess(data.order);
+      saveRecentOrder(data.order);
       if (!isDirect) {
         clearCart();
       }

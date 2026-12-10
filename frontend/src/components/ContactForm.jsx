@@ -21,8 +21,8 @@ export default function ContactForm() {
   const [siteSettings, setSiteSettings] = useState({
     hotlinePhone: '+94 77 123 4567',
     whatsappNumber: '94771234567',
-    storeEmail: 'sales@techla.lk',
-    showroomAddress: 'TECHLA (PVT) LTD, Colombo, Sri Lanka',
+    storeEmail: 'support@techla.lk',
+    showroomAddress: 'No. 13/6, Nugapitiya, Matale',
   });
 
   useEffect(() => {
@@ -99,7 +99,7 @@ export default function ContactForm() {
                   <i className="fa-solid fa-location-dot" />
                 </div>
                 <div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-tech">HEAD OFFICE & SHOWROOM</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-tech">ADDRESS</p>
                   <p className="text-sm font-semibold text-slate-900 dark:text-white">{siteSettings.showroomAddress}</p>
                 </div>
               </div>
