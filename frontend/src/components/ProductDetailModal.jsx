@@ -298,19 +298,19 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
         </div>
 
         {/* Full-Screen Scrollable Content Area */}
-        <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
-          <div className="w-full px-3 sm:px-6 lg:px-10 pt-0 sm:pt-7 pb-6 sm:pb-8 space-y-4 sm:space-y-6">
+        <div ref={scrollContainerRef} className="flex-1 overflow-y-auto overflow-x-hidden">
+          <div className="w-full px-3 sm:px-6 lg:px-10 pt-3 sm:pt-7 pb-6 sm:pb-8 space-y-4 sm:space-y-6">
             {/* Main Full-Width Grid (Gallery | Buy & Options) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-8 items-start">
 
-              {/* COLUMN 1: Product Gallery Left (Edge-to-Edge Swipeable on Mobile like Tudo.lk!) */}
-              <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-2.5 sm:space-y-3">
+              {/* COLUMN 1: Product Gallery Left (Centered Full-Width Swipeable on Mobile) */}
+              <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-2.5 sm:space-y-3 w-full">
                 {/* Main Image Showcase with Touch Swipe & Click-to-Zoom */}
                 <div
                   onClick={() => setIsZoomOpen(true)}
                   onTouchStart={handleGalleryTouchStart}
                   onTouchEnd={handleGalleryTouchEnd}
-                  className="relative -mx-3 sm:mx-0 rounded-none sm:rounded-3xl bg-white dark:bg-[#071126] border-b sm:border border-slate-200 dark:border-white/10 overflow-hidden flex items-center justify-center aspect-square max-h-[360px] sm:max-h-[540px] p-4 sm:p-6 sm:w-full cursor-zoom-in group shadow-sm select-none"
+                  className="relative w-full mx-auto h-[330px] sm:h-auto sm:aspect-square sm:max-h-[540px] rounded-2xl sm:rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 overflow-hidden flex items-center justify-center p-4 sm:p-6 cursor-zoom-in group shadow-sm select-none"
                   title="Click to view full screen"
                 >
                   <span className={`absolute top-2.5 left-2.5 z-10 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider text-white shadow ${
