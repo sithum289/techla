@@ -680,7 +680,10 @@ export default function AdminDashboard() {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (res.ok) fetchProducts();
+      if (res.ok) {
+        invalidateClientCache('products');
+        fetchProducts();
+      }
     } catch (err) {
       console.error(err);
     }
@@ -2032,6 +2035,12 @@ export default function AdminDashboard() {
                             </span>
                           )}
 
+                          {p.specs?.variants?.length > 1 && (
+                            <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-cyan-600 text-white shadow">
+                              {p.specs.variants.length} Options
+                            </span>
+                          )}
+
                           {p.salesCount > 0 && (
                             <span className="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-purple-600 text-white shadow">
                               🔥 {p.salesCount} Sold
@@ -2490,6 +2499,7 @@ export default function AdminDashboard() {
                         if (res.ok) {
                           setShowAddCategory(false);
                           setEditingCategory(null);
+                          invalidateClientCache('categories');
                           fetchCategories();
                         } else {
                           const errData = await res.json();
@@ -2571,7 +2581,10 @@ export default function AdminDashboard() {
                                 method: 'DELETE',
                                 headers: { Authorization: `Bearer ${token}` },
                               });
-                              if (res.ok) fetchCategories();
+                              if (res.ok) {
+                                invalidateClientCache('categories');
+                                fetchCategories();
+                              }
                             } catch (err) {
                               alert('Delete error: ' + err.message);
                             }
@@ -3231,7 +3244,7 @@ export default function AdminDashboard() {
                   <span>Admin Security & Password</span>
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Update your admin login password. Current default is <code>admin123</code>.
+                  Update your admin login password regularly to keep your store dashboard secure.
                 </p>
               </div>
 
