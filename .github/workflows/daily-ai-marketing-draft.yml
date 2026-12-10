@@ -1,0 +1,48 @@
+name: Daily TECHLA AI Marketing Auto-Draft (Approval Required)
+
+on:
+  schedule:
+    # Runs every day at 03:30 UTC = 09:00 AM Sri Lanka Time (UTC+5:30)
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+    inputs:
+      count:
+        description: 'Number of products to draft (1-3)'
+        required: false
+        default: '1'
+      language:
+        description: 'Language (english, english_sinhala, or sinhala)'
+        required: false
+        default: 'english'
+
+jobs:
+  daily-ai-draft:
+    name: Draft Daily Social Campaign (Pending Admin Approval)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger TECHLA AI Marketing Auto-Draft
+        env:
+          AGENT_SECRET: ${{ secrets.TECHLA_AGENT_SECRET }}
+          DRAFT_COUNT: ${{ github.event.inputs.count || '1' }}
+          DRAFT_LANG: ${{ github.event.inputs.language || 'english' }}
+        run: |
+          if [ -z "$AGENT_SECRET" ]; then
+            echo "TECHLA_AGENT_SECRET is not set in GitHub Repository Secrets yet."
+            echo "Copy it from techla.lk/admin -> AI Marketing -> API & n8n Agent Setup, then add it under Repo Settings -> Secrets and variables -> Actions -> TECHLA_AGENT_SECRET."
+            exit 0
+          fi
+
+          HTTP_STATUS=$(curl -sS -o response.json -w "%{http_code}" \
+            -X POST "https://techlabackend.techla.lk/api/marketing/agent-auto-draft" \
+            -H "Content-Type: application/json" \
+            -H "x-agent-secret: $AGENT_SECRET" \
+            -d "{\"count\": ${DRAFT_COUNT}, \"language\": \"${DRAFT_LANG}\", \"tone\": \"sales\"}")
+
+          echo "HTTP Status: $HTTP_STATUS"
+          cat response.json
+          echo ""
+
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            echo "Daily AI auto-draft request failed."
+            exit 1
+          fi

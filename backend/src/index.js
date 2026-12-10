@@ -12,6 +12,7 @@ const productRoutes = require('./routes/products');
 const settingsRoutes = require('./routes/settings');
 const categoryRoutes = require('./routes/categories');
 const reviewRoutes = require('./routes/reviews');
+const marketingRoutes = require('./routes/marketing');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -46,7 +47,7 @@ app.use(
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-agent-secret'],
   })
 );
 
@@ -121,6 +122,7 @@ app.use('/api/products', productRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/reviews', reviewRoutes);
+app.use('/api/marketing', marketingRoutes);
 
 app.get('/', (req, res) => {
   res.json({ message: 'Techla API is running...' });

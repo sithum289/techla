@@ -1,0 +1,1257 @@
+const crypto = require('crypto');
+const prisma = require('../db');
+
+const QUEUE_SLUG = 'system-marketing-queue';
+const CONFIG_SLUG = 'system-marketing-config';
+
+// Ephemeral RAM store (10-min TTL) for serving branded posters over HTTPS to Instagram Graph API
+const tempPosterStore = new Map();
+
+const parseImageDataUrl = (dataUrl) => {
+  const raw = String(dataUrl || '').trim();
+  const match = raw.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) return null;
+  const mimeType = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+  const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
+  const buffer = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+  if (!buffer || buffer.length === 0 || buffer.length > 8 * 1024 * 1024) return null;
+  return { buffer, mimeType, ext };
+};
+
+const storeTempPoster = (buffer, mimeType) => {
+  const now = Date.now();
+  // Clean expired entries
+  for (const [k, v] of tempPosterStore.entries()) {
+    if (v.expiresAt <= now) tempPosterStore.delete(k);
+  }
+  while (tempPosterStore.size >= 20) {
+    const oldestKey = tempPosterStore.keys().next().value;
+    if (oldestKey) tempPosterStore.delete(oldestKey);
+    else break;
+  }
+  const token = crypto.randomBytes(18).toString('hex');
+  tempPosterStore.set(token, {
+    buffer,
+    mimeType,
+    expiresAt: now + 10 * 60 * 1000,
+  });
+  return token;
+};
+
+exports.serveTempPoster = (req, res) => {
+  const token = String(req.params.token || '').replace(/[^a-f0-9]/gi, '');
+  const entry = tempPosterStore.get(token);
+  if (!entry || entry.expiresAt <= Date.now()) {
+    if (entry) tempPosterStore.delete(token);
+    return res.status(404).send('Poster expired');
+  }
+  res.setHeader('Content-Type', entry.mimeType);
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  return res.send(entry.buffer);
+};
+
+const DEFAULT_CONFIG = {
+  requireAdminApproval: true, // HARD-LOCKED: AI agents can NEVER bypass Admin approval
+  defaultLanguage: 'english',
+  geminiApiKey: '',
+  facebookPageId: '',
+  facebookPageAccessToken: '',
+  instagramBusinessId: '',
+  tiktokAccessToken: '',
+  n8nWebhookUrl: '',
+  agentIngestSecret: '',
+};
+
+const maskSecret = (val) => {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  if (s.length <= 8) return '••••••••';
+  return `${s.slice(0, 4)}••••••••${s.slice(-4)}`;
+};
+
+const isMaskedValue = (val) => typeof val === 'string' && val.includes('••••');
+
+const loadQueue = async () => {
+  const record = await prisma.category.findUnique({ where: { slug: QUEUE_SLUG } });
+  if (!record || !Array.isArray(record.columns)) return [];
+  return record.columns;
+};
+
+const saveQueue = async (posts) => {
+  await prisma.category.upsert({
+    where: { slug: QUEUE_SLUG },
+    update: {
+      name: 'SYSTEM MARKETING QUEUE',
+      icon: 'fa-bullhorn',
+      order: 996,
+      columns: posts,
+    },
+    create: {
+      slug: QUEUE_SLUG,
+      name: 'SYSTEM MARKETING QUEUE',
+      icon: 'fa-bullhorn',
+      order: 996,
+      columns: posts,
+    },
+  });
+};
+
+const loadConfig = async () => {
+  const record = await prisma.category.findUnique({ where: { slug: CONFIG_SLUG } });
+  const stored = record && record.columns && typeof record.columns === 'object' && !Array.isArray(record.columns)
+    ? record.columns
+    : {};
+  let config = {
+    ...DEFAULT_CONFIG,
+    ...stored,
+    requireAdminApproval: true, // Always enforced
+  };
+  if (!config.agentIngestSecret) {
+    config.agentIngestSecret = 'techla_agent_' + crypto.randomBytes(16).toString('hex');
+    await saveConfig(config);
+  }
+  return config;
+};
+
+const saveConfig = async (config) => {
+  const safeConfig = {
+    ...DEFAULT_CONFIG,
+    ...config,
+    requireAdminApproval: true, // Always enforced
+  };
+  await prisma.category.upsert({
+    where: { slug: CONFIG_SLUG },
+    update: {
+      name: 'SYSTEM MARKETING CONFIG',
+      icon: 'fa-robot',
+      order: 995,
+      columns: safeConfig,
+    },
+    create: {
+      slug: CONFIG_SLUG,
+      name: 'SYSTEM MARKETING CONFIG',
+      icon: 'fa-robot',
+      order: 995,
+      columns: safeConfig,
+    },
+  });
+  return safeConfig;
+};
+
+const formatLkr = (val) => `LKR ${Number(val || 0).toLocaleString('en-US')}`;
+
+const getStoreMeta = async () => {
+  try {
+    const settings = await prisma.siteSetting.findFirst();
+    return {
+      hotline: settings?.hotlinePhone || '+94 75 640 4100',
+      whatsapp: settings?.whatsappNumber || '94756404100',
+      address: settings?.showroomAddress || 'No. 13/6, Nugapitiya, Matale',
+      email: settings?.storeEmail || 'support@techla.lk',
+    };
+  } catch {
+    return {
+      hotline: '+94 75 640 4100',
+      whatsapp: '94756404100',
+      address: 'No. 13/6, Nugapitiya, Matale',
+      email: 'support@techla.lk',
+    };
+  }
+};
+
+const resolvePublicImageUrl = (img) => {
+  const raw = String(img || '').trim();
+  if (!raw) return '';
+  if (raw.startsWith('https://') || raw.startsWith('http://')) return raw;
+  if (raw.startsWith('/')) return `https://techla.lk${raw}`;
+  return ''; // Base64 data URLs cannot be fetched directly by Meta Graph API URL mode
+};
+
+/**
+ * Smart Built-In TECHLA Sri Lankan Marketing Copy Generator (Instant fallback + Zero API key required)
+ */
+const buildSmartTemplateCampaign = (product, storeMeta, language = 'english', tone = 'sales') => {
+  const title = product.title || 'TECHLA Tech Product';
+  const brand = product.brand || 'TECHLA';
+  const category = product.category || 'Electronics';
+  const price = Number(product.price || 0);
+  const originalPrice = Number(product.originalPrice || 0);
+  const hasOffer = originalPrice > price && price > 0;
+  const savings = hasOffer ? originalPrice - price : 0;
+  const discountPct = hasOffer ? Math.round((savings / originalPrice) * 100) : 0;
+  const kokoPerMonth = Math.round(price / 3);
+  const condition = product.condition || 'TECHLA Tested & Verified Warranty';
+  const variants = Array.isArray(product.specs?.variants) ? product.specs.variants : [];
+  const variantLine = variants.length > 0
+    ? variants.map((v) => `${v.label} (${formatLkr(v.price)})`).join(' | ')
+    : '';
+  const productUrl = `https://techla.lk/catalog`;
+
+  const baseHashtags = [
+    '#TechlaLK',
+    '#TechlaSriLanka',
+    '#SriLankaTech',
+    '#Matale',
+    '#OnlineShoppingSriLanka',
+    category.toLowerCase().includes('desktop') || category.toLowerCase().includes('cpu')
+      ? '#DesktopPCSriLanka #ComputerShopSL #PCBuildSL'
+      : category.toLowerCase().includes('laptop')
+      ? '#LaptopsSriLanka #StudentLaptopSL'
+      : '#ElectronicsSriLanka #SmartDevicesSL',
+    '#KokoPaySL #IslandwideDelivery',
+  ].join(' ');
+
+  if (language === 'sinhala') {
+    const offerHeadline = hasOffer
+      ? `🔥 විශේෂ වට්ටමක්! ${discountPct}% OFF — රු. ${savings.toLocaleString('en-US')} ක් ඉතිරි කරගන්න!`
+      : `⚡ අලුත්ම තොග දැන් TECHLA.LK වෙතින්!`;
+
+    const facebookCaption = [
+      offerHeadline,
+      ``,
+      `💻 ${title}`,
+      `✅ විශේෂ මිල: ${formatLkr(price)}${hasOffer ? ` (සාමාන්‍ය මිල: ${formatLkr(originalPrice)})` : ''}`,
+      `💳 Koko Pay වාරික 3කින් පොළී රහිතව: ${formatLkr(kokoPerMonth)} x 3`,
+      variantLine ? `📦 තෝරාගත හැකි පැකේජ: ${variantLine}` : null,
+      `🛡️ වගකීම: ${condition}`,
+      `🚚 දිවයින පුරා ආරක්ෂිත කුරියර් සේවාව | මාතලේ අවට Cash on Delivery!`,
+      ``,
+      `📲 දැන්ම ඇණවුම් කරන්න: ${productUrl}`,
+      `📞 Hotline / WhatsApp: ${storeMeta.hotline}`,
+      `📍 ලිපිනය: ${storeMeta.address}`,
+      ``,
+      baseHashtags,
+    ].filter((l) => l !== null).join('\n');
+
+    const instagramCaption = [
+      `${hasOffer ? `🔥 ${discountPct}% OFF SPECIAL DEAL!` : '✨ FEATURED AT TECHLA.LK'} — ${title}`,
+      ``,
+      `💰 මිල: ${formatLkr(price)}${hasOffer ? ` (Save ${formatLkr(savings)})` : ''}`,
+      `💜 Koko Pay (0% Interest): 3 x ${formatLkr(kokoPerMonth)}`,
+      `🛡️ ${condition}`,
+      `🚚 Island-wide Delivery | Matale COD Available`,
+      ``,
+      `👉 Order via link in bio (techla.lk) or WhatsApp ${storeMeta.hotline}`,
+      ``,
+      baseHashtags,
+    ].join('\n');
+
+    const tiktokCaption = `${hasOffer ? `🔥 ${discountPct}% OFF!` : '⚡'} ${title} — දැන් ${formatLkr(price)} කට TECHLA.LK වෙතින්! Koko 3x ${formatLkr(kokoPerMonth)} 💳🚚 ${baseHashtags}`;
+
+    const tiktokScript = [
+      { time: '0–3s (Hook)', visual: `Close-up zoom on ${title} + bold price pop-up "${formatLkr(price)}"`, audio: `"රු. ${price.toLocaleString('en-US')} ට මේ වගේ ${category} එකක් හොයනවද? මේක බලන්න!"` },
+      { time: '3–10s (Specs & Value)', visual: 'Fast pan showing key specs, clean setup, ports & condition', audio: `"${title} — ${condition} එක්කමයි එන්නෙ.${variantLine ? ' ඔයාට කැමති package එකක් තෝරගන්නත් පුළුවන්!' : ''}"` },
+      { time: '10–18s (Offer & Koko)', visual: 'Show original price crossed out + Koko 3x installment badge', audio: `"${hasOffer ? `සාමාන්‍ය මිල ${formatLkr(originalPrice)}, දැන් offer එක ${formatLkr(price)} විතරයි! ` : ''}Koko Pay එකෙන් පොළී නැතුව මාස 3න් ${formatLkr(kokoPerMonth)} ගානේ ගෙවන්නත් පුළුවන්!"` },
+      { time: '18–25s (CTA)', visual: 'Show techla.lk website screen & WhatsApp number on screen', audio: `"ලංකාවේ කොහේ හිටියත් delivery කරනවා — දැන්ම bio එකේ techla.lk ලින්ක් එකෙන් order කරන්න!"` },
+    ];
+
+    return {
+      facebookCaption,
+      instagramCaption,
+      tiktokCaption,
+      tiktokScript,
+      hashtags: baseHashtags,
+      posterBadge: hasOffer ? `${discountPct}% OFF DEAL` : 'HOT IN STOCK',
+      posterHeadline: title.slice(0, 65),
+      posterSubheadline: `Koko 3x ${formatLkr(kokoPerMonth)} • Island-wide Delivery`,
+    };
+  }
+
+  if (language === 'english') {
+    const tonePrefix =
+      tone === 'educational'
+        ? `💡 Smart Buyer's Pick at TECHLA.LK:`
+        : hasOffer
+        ? `🔥 LIMITED-TIME OFFER — SAVE ${formatLkr(savings)} (${discountPct}% OFF)!`
+        : `🚀 NOW IN STOCK AT TECHLA.LK!`;
+
+    const facebookCaption = [
+      tonePrefix,
+      ``,
+      `✨ ${title}`,
+      `💰 Offer Price: ${formatLkr(price)}${hasOffer ? ` (Regular: ${formatLkr(originalPrice)})` : ''}`,
+      `💳 Koko Pay 0% Installments: 3 x ${formatLkr(kokoPerMonth)}/mo`,
+      variantLine ? `⚙️ Available Options: ${variantLine}` : null,
+      `🛡️ Warranty: ${condition}`,
+      `🚚 Fast Island-wide Courier Delivery (1–3 Working Days) | Cash on Delivery in Matale Area`,
+      ``,
+      `🛒 Order Online 24/7: ${productUrl}`,
+      `📞 Direct Hotline / WhatsApp: ${storeMeta.hotline}`,
+      `📍 ${storeMeta.address}`,
+      ``,
+      baseHashtags,
+    ].filter((l) => l !== null).join('\n');
+
+    const instagramCaption = [
+      `${hasOffer ? `🔥 ${discountPct}% OFF` : '⚡ IN STOCK'} — ${title}`,
+      ``,
+      `💸 Only ${formatLkr(price)}${hasOffer ? ` (Was ${formatLkr(originalPrice)})` : ''}`,
+      `💜 Koko Pay: 3 x ${formatLkr(kokoPerMonth)} (0% Interest)`,
+      `🛡️ ${condition}`,
+      `🚚 Island-wide Delivery Across Sri Lanka`,
+      ``,
+      `🔗 Shop now at techla.lk (link in bio) or DM / WhatsApp ${storeMeta.hotline}`,
+      ``,
+      baseHashtags,
+    ].join('\n');
+
+    const tiktokCaption = `${hasOffer ? `${discountPct}% OFF 🔥 ` : ''}${title} — Only ${formatLkr(price)} at TECHLA.LK! Koko 3x ${formatLkr(kokoPerMonth)} 💳 ${baseHashtags}`;
+
+    const tiktokScript = [
+      { time: '0–3s (Hook)', visual: `Dynamic zoom reveal of ${title} with "${formatLkr(price)}" text pop`, audio: `"Looking for the best value ${category} in Sri Lanka under ${formatLkr(price)}? Stop scrolling!"` },
+      { time: '3–10s (Features)', visual: 'Quick 3-angle showcase of product & specs overlay', audio: `"Meet the ${title}. Fully tested by TECHLA with ${condition}.${variantLine ? ' Choose the exact package that fits your desk!' : ''}"` },
+      { time: '10–18s (Payment & Delivery)', visual: 'Show Bank Transfer / HelaPay / Koko 3x & courier box animation', audio: `"Pay via Bank Transfer, HelaPay, or split it into 3 interest-free Koko payments of just ${formatLkr(kokoPerMonth)}!"` },
+      { time: '18–25s (CTA)', visual: 'Show techla.lk mobile checkout & hotline overlay', audio: `"Island-wide delivery in 1 to 3 working days. Tap the link in bio to order from TECHLA.LK today!"` },
+    ];
+
+    return {
+      facebookCaption,
+      instagramCaption,
+      tiktokCaption,
+      tiktokScript,
+      hashtags: baseHashtags,
+      posterBadge: hasOffer ? `SAVE ${discountPct}%` : 'VERIFIED STOCK',
+      posterHeadline: title.slice(0, 65),
+      posterSubheadline: `Koko 3x ${formatLkr(kokoPerMonth)} • ${condition.slice(0, 34)}`,
+    };
+  }
+
+  // Bilingual: English + සිංහල (Modern Sri Lankan Retail Style)
+  if (language === 'english_sinhala') {
+    const hookLine =
+      tone === 'educational'
+        ? `💡 Smart Buyer's Pick at TECHLA.LK | ඔබට ගැළපෙනම ${category} තේරීම!`
+        : hasOffer
+        ? `🔥 LIMITED-TIME OFFER — ${discountPct}% OFF! | රු. ${savings.toLocaleString('en-US')} ක් ඉතිරි කරගන්න!`
+        : `⚡ NOW IN STOCK AT TECHLA.LK! | අලුත්ම තොග දැන් ලබාගත හැක!`;
+
+    const facebookCaption = [
+      hookLine,
+      ``,
+      `💻 ${title}`,
+      `✅ Offer Price / විශේෂ මිල: ${formatLkr(price)}${hasOffer ? ` (Regular: ${formatLkr(originalPrice)})` : ''}`,
+      `💜 Koko Pay (0% Interest / පොළී රහිත වාරික 3): 3 x ${formatLkr(kokoPerMonth)}/mo`,
+      variantLine ? `📦 Available Options / පැකේජ: ${variantLine}` : null,
+      `🛡️ Warranty / වගකීම: ${condition}`,
+      `🚚 Island-wide Courier Delivery (1–3 Days) | දිවයින පුරා බෙදාහැරීම & මාතලේ අවට Cash on Delivery!`,
+      ``,
+      `🛒 Order Online 24/7: ${productUrl}`,
+      `📞 Hotline / WhatsApp: ${storeMeta.hotline}`,
+      `📍 ${storeMeta.address}`,
+      ``,
+      baseHashtags,
+    ].filter((l) => l !== null).join('\n');
+
+    const instagramCaption = [
+      `${hasOffer ? `🔥 ${discountPct}% OFF DEAL!` : '⚡ IN STOCK AT TECHLA.LK'} — ${title}`,
+      ``,
+      `💰 Only ${formatLkr(price)}${hasOffer ? ` (Save ${formatLkr(savings)})` : ''} | විශේෂ මිල`,
+      `💜 Koko Pay 0% Interest: 3 x ${formatLkr(kokoPerMonth)}`,
+      `🛡️ ${condition}`,
+      `🚚 Island-wide Delivery | දිවයින පුරා ආරක්ෂිත කුරියර් සේවාව`,
+      ``,
+      `👉 Shop now at techla.lk (link in bio) or WhatsApp ${storeMeta.hotline}`,
+      ``,
+      baseHashtags,
+    ].join('\n');
+
+    const tiktokCaption = `${hasOffer ? `🔥 ${discountPct}% OFF! ` : '⚡ '}${title} — Only ${formatLkr(price)} | දැන් TECHLA.LK වෙතින්! Koko 3x ${formatLkr(kokoPerMonth)} 💳🚚 ${baseHashtags}`;
+
+    const tiktokScript = [
+      { time: '0–3s (Hook)', visual: `Fast zoom on ${title} + bold price pop-up "${formatLkr(price)}"`, audio: `"Best value ${category} in Sri Lanka for just ${formatLkr(price)}! රු. ${price.toLocaleString('en-US')} ට මේ offer එක මගහරින්න එපා!"` },
+      { time: '3–10s (Showcase)', visual: 'Clean close-up shots + specs bullet overlay on screen', audio: `"${title} — ${condition} සමඟ TECHLA.LK වෙතින්.${variantLine ? ' Choose the exact package that fits your setup!' : ''}"` },
+      { time: '10–18s (Offer & Koko)', visual: 'Show original price crossed out + Koko Pay 3x badge', audio: `"${hasOffer ? `Was ${formatLkr(originalPrice)}, now only ${formatLkr(price)}! ` : ''}Koko Pay එකෙන් 0% interest මාස 3න් ${formatLkr(kokoPerMonth)} ගානේ ගෙවන්නත් පුළුවන්!"` },
+      { time: '18–25s (Call to Action)', visual: 'Show techla.lk checkout page + WhatsApp hotline overlay', audio: `"Island-wide delivery available & Matale COD! Tap techla.lk in bio or WhatsApp ${storeMeta.hotline} today!"` },
+    ];
+
+    return {
+      facebookCaption,
+      instagramCaption,
+      tiktokCaption,
+      tiktokScript,
+      hashtags: baseHashtags,
+      posterBadge: hasOffer ? `${discountPct}% OFF OFFER` : 'BEST SELLER',
+      posterHeadline: title.slice(0, 65),
+      posterSubheadline: `Koko 3x ${formatLkr(kokoPerMonth)} • Island-wide Delivery`,
+    };
+  }
+
+  // Default fallback: English
+  const fallbackPrefix =
+    tone === 'educational'
+      ? `💡 Smart Buyer's Pick at TECHLA.LK:`
+      : hasOffer
+      ? `🔥 LIMITED-TIME OFFER — SAVE ${formatLkr(savings)} (${discountPct}% OFF)!`
+      : `🚀 NOW IN STOCK AT TECHLA.LK!`;
+
+  return {
+    facebookCaption: [
+      fallbackPrefix,
+      ``,
+      `✨ ${title}`,
+      `💰 Offer Price: ${formatLkr(price)}${hasOffer ? ` (Regular: ${formatLkr(originalPrice)})` : ''}`,
+      `💳 Koko Pay 0% Installments: 3 x ${formatLkr(kokoPerMonth)}/mo`,
+      variantLine ? `⚙️ Available Options: ${variantLine}` : null,
+      `🛡️ Warranty: ${condition}`,
+      `🚚 Fast Island-wide Courier Delivery (1–3 Working Days) | Cash on Delivery in Matale Area`,
+      ``,
+      `🛒 Order Online 24/7: ${productUrl}`,
+      `📞 Direct Hotline / WhatsApp: ${storeMeta.hotline}`,
+      `📍 ${storeMeta.address}`,
+      ``,
+      baseHashtags,
+    ].filter((l) => l !== null).join('\n'),
+    instagramCaption: [
+      `${hasOffer ? `🔥 ${discountPct}% OFF` : '⚡ IN STOCK'} — ${title}`,
+      ``,
+      `💸 Only ${formatLkr(price)}${hasOffer ? ` (Was ${formatLkr(originalPrice)})` : ''}`,
+      `💜 Koko Pay: 3 x ${formatLkr(kokoPerMonth)} (0% Interest)`,
+      `🛡️ ${condition}`,
+      `🚚 Island-wide Delivery Across Sri Lanka`,
+      ``,
+      `🔗 Shop now at techla.lk (link in bio) or DM / WhatsApp ${storeMeta.hotline}`,
+      ``,
+      baseHashtags,
+    ].join('\n'),
+    tiktokCaption: `${hasOffer ? `${discountPct}% OFF 🔥 ` : ''}${title} — Only ${formatLkr(price)} at TECHLA.LK! Koko 3x ${formatLkr(kokoPerMonth)} 💳 ${baseHashtags}`,
+    tiktokScript: [
+      { time: '0–3s (Hook)', visual: `Dynamic zoom reveal of ${title} with "${formatLkr(price)}" text pop`, audio: `"Looking for the best value ${category} in Sri Lanka under ${formatLkr(price)}? Stop scrolling!"` },
+      { time: '3–10s (Features)', visual: 'Quick 3-angle showcase of product & specs overlay', audio: `"Meet the ${title}. Fully tested by TECHLA with ${condition}."` },
+      { time: '10–18s (Payment & Delivery)', visual: 'Show Bank Transfer / HelaPay / Koko 3x & courier box animation', audio: `"Pay via Bank Transfer, HelaPay, or split it into 3 interest-free Koko payments of just ${formatLkr(kokoPerMonth)}!"` },
+      { time: '18–25s (CTA)', visual: 'Show techla.lk mobile checkout & hotline overlay', audio: `"Island-wide delivery in 1 to 3 working days. Tap the link in bio to order from TECHLA.LK today!"` },
+    ],
+    hashtags: baseHashtags,
+    posterBadge: hasOffer ? `SAVE ${discountPct}%` : 'VERIFIED STOCK',
+    posterHeadline: title.slice(0, 65),
+    posterSubheadline: `Koko 3x ${formatLkr(kokoPerMonth)} • ${condition.slice(0, 34)}`,
+  };
+};
+
+/**
+ * Optional Live Gemini AI Copywriter (when Admin saves a free/paid Gemini API Key)
+ */
+const generateWithGeminiIfConfigured = async (config, product, storeMeta, language, tone) => {
+  const apiKey = String(config.geminiApiKey || process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) return null;
+
+  const langInstruction =
+    language === 'sinhala'
+      ? 'Write natural, engaging Sri Lankan Sinhala (සිංහල Unicode script) with English tech specs.'
+      : language === 'english_sinhala'
+      ? 'Write clean, high-converting bilingual copy combining crisp English with natural Sri Lankan Sinhala (සිංහල Unicode script — NOT Singlish/romanized Sinhala). Keep product specs, pricing and headers clear in English and highlight key offers, Koko installments, delivery & CTA naturally in both English and Sinhala.'
+      : 'Write crisp, professional, high-converting Sri Lankan English e-commerce copy (pure English, no Singlish).';
+
+  const prompt = `You are TECHLA (PVT) LTD's Senior Digital Marketing AI Agent in Sri Lanka (techla.lk, Matale, island-wide courier delivery, Koko Pay 3x 0% installments, Bank Transfer, HelaPay, Matale COD).
+Create a complete social media campaign for this product:
+- Title: ${product.title}
+- Brand: ${product.brand || 'TECHLA'}
+- Category: ${product.category}
+- Offer Price: LKR ${Number(product.price || 0).toLocaleString('en-US')}
+- Regular Price: ${product.originalPrice ? 'LKR ' + Number(product.originalPrice).toLocaleString('en-US') : 'N/A'}
+- Warranty/Condition: ${product.condition || 'Official Warranty'}
+- Description: ${String(product.description || '').slice(0, 400)}
+- Hotline: ${storeMeta.hotline}
+- Address: ${storeMeta.address}
+- Campaign Tone: ${tone}
+- Language Rule: ${langInstruction}
+
+Return ONLY valid JSON with these exact keys (no markdown fences):
+{
+  "facebookCaption": "Full engaging Facebook post with emojis, price, Koko 3x, delivery info, hotline & hashtags",
+  "instagramCaption": "Punchy Instagram caption with spacing, CTA to link in bio techla.lk & hashtags",
+  "tiktokCaption": "Short punchy TikTok caption under 220 chars with hashtags",
+  "tiktokScript": [
+    {"time": "0-3s (Hook)", "visual": "...", "audio": "..."},
+    {"time": "3-10s (Showcase)", "visual": "...", "audio": "..."},
+    {"time": "10-18s (Offer & Payment)", "visual": "...", "audio": "..."},
+    {"time": "18-25s (CTA)", "visual": "...", "audio": "..."}
+  ],
+  "hashtags": "#TechlaLK ...",
+  "posterBadge": "Short 2-3 word badge like 12% OFF DEAL",
+  "posterHeadline": "Short punchy product headline max 60 chars",
+  "posterSubheadline": "Short subline max 50 chars e.g. Koko 3x LKR ... • Island-wide Delivery"
+}`;
+
+  const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-flash-latest'];
+  for (const modelName of modelsToTry) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 15000);
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.75,
+              responseMimeType: 'application/json',
+            },
+          }),
+        }
+      );
+      clearTimeout(timeoutId);
+
+      if (!resp.ok) {
+        console.warn(`Gemini marketing API (${modelName}) non-OK:`, resp.status);
+        continue;
+      }
+
+      const json = await resp.json();
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      const rawText = parts.map((p) => p.text || '').join('').trim();
+      const cleaned = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+      const parsed = JSON.parse(cleaned);
+      if (parsed && parsed.facebookCaption && parsed.instagramCaption) {
+        return { ...parsed, _modelUsed: modelName };
+      }
+    } catch (err) {
+      console.warn(`Gemini marketing (${modelName}) fallback:`, err.message);
+    }
+  }
+  return null;
+};
+
+/**
+ * Admin: Get Marketing Config (Secrets Masked)
+ */
+exports.getMarketingConfig = async (req, res) => {
+  try {
+    const config = await loadConfig();
+    res.json({
+      requireAdminApproval: true,
+      defaultLanguage: config.defaultLanguage || 'english',
+      hasGeminiKey: Boolean(config.geminiApiKey || process.env.GEMINI_API_KEY),
+      geminiApiKeyMasked: maskSecret(config.geminiApiKey),
+      facebookPageId: config.facebookPageId || '',
+      hasFacebookToken: Boolean(config.facebookPageAccessToken),
+      facebookTokenMasked: maskSecret(config.facebookPageAccessToken),
+      instagramBusinessId: config.instagramBusinessId || '',
+      hasTiktokToken: Boolean(config.tiktokAccessToken),
+      tiktokTokenMasked: maskSecret(config.tiktokAccessToken),
+      n8nWebhookUrl: config.n8nWebhookUrl || '',
+      agentIngestSecret: config.agentIngestSecret || '',
+    });
+  } catch (err) {
+    console.error('getMarketingConfig error:', err);
+    res.status(500).json({ error: 'Failed to load marketing configuration' });
+  }
+};
+
+/**
+ * Admin: Save Marketing Config (Preserves existing secrets when masked value sent)
+ */
+exports.updateMarketingConfig = async (req, res) => {
+  try {
+    const existing = await loadConfig();
+    const body = req.body || {};
+
+    const keepOrUpdate = (incoming, current) => {
+      if (incoming === undefined) return current;
+      if (incoming === '') return '';
+      if (isMaskedValue(incoming)) return current;
+      return String(incoming).trim();
+    };
+
+    const nextConfig = {
+      ...existing,
+      requireAdminApproval: true, // Always locked ON
+      defaultLanguage: ['english', 'english_sinhala', 'sinhala'].includes(body.defaultLanguage)
+        ? body.defaultLanguage
+        : existing.defaultLanguage,
+      geminiApiKey: keepOrUpdate(body.geminiApiKey, existing.geminiApiKey),
+      facebookPageId: body.facebookPageId !== undefined ? String(body.facebookPageId).trim() : existing.facebookPageId,
+      facebookPageAccessToken: keepOrUpdate(body.facebookPageAccessToken, existing.facebookPageAccessToken),
+      instagramBusinessId:
+        body.instagramBusinessId !== undefined ? String(body.instagramBusinessId).trim() : existing.instagramBusinessId,
+      tiktokAccessToken: keepOrUpdate(body.tiktokAccessToken, existing.tiktokAccessToken),
+      n8nWebhookUrl: body.n8nWebhookUrl !== undefined ? String(body.n8nWebhookUrl).trim() : existing.n8nWebhookUrl,
+      agentIngestSecret: body.regenerateAgentSecret
+        ? 'techla_agent_' + crypto.randomBytes(16).toString('hex')
+        : existing.agentIngestSecret,
+    };
+
+    const saved = await saveConfig(nextConfig);
+    res.json({
+      message: 'Marketing API settings saved! Admin approval protection remains strictly enabled.',
+      config: {
+        requireAdminApproval: true,
+        defaultLanguage: saved.defaultLanguage,
+        hasGeminiKey: Boolean(saved.geminiApiKey || process.env.GEMINI_API_KEY),
+        geminiApiKeyMasked: maskSecret(saved.geminiApiKey),
+        facebookPageId: saved.facebookPageId,
+        hasFacebookToken: Boolean(saved.facebookPageAccessToken),
+        facebookTokenMasked: maskSecret(saved.facebookPageAccessToken),
+        instagramBusinessId: saved.instagramBusinessId,
+        hasTiktokToken: Boolean(saved.tiktokAccessToken),
+        tiktokTokenMasked: maskSecret(saved.tiktokAccessToken),
+        n8nWebhookUrl: saved.n8nWebhookUrl,
+        agentIngestSecret: saved.agentIngestSecret,
+      },
+    });
+  } catch (err) {
+    console.error('updateMarketingConfig error:', err);
+    res.status(500).json({ error: 'Failed to save marketing configuration' });
+  }
+};
+
+/**
+ * Admin: List All Marketing Posts in Queue
+ */
+exports.getMarketingPosts = async (req, res) => {
+  try {
+    const posts = await loadQueue();
+    const sorted = [...posts].sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
+    res.json(sorted);
+  } catch (err) {
+    console.error('getMarketingPosts error:', err);
+    res.status(500).json({ error: 'Failed to fetch marketing queue' });
+  }
+};
+
+/**
+ * Admin: AI Agent Campaign Generator (Single product OR Batch Auto-Draft)
+ * STRICT RULE: Always creates posts in 'PENDING_APPROVAL' status — NEVER auto-publishes!
+ */
+exports.generateCampaignDrafts = async (req, res) => {
+  try {
+    const {
+      productId,
+      mode = 'single', // 'single' | 'batch'
+      batchCount = 3,
+      language = 'english',
+      tone = 'sales',
+      platforms = ['facebook', 'instagram', 'tiktok'],
+    } = req.body || {};
+
+    const config = await loadConfig();
+    const storeMeta = await getStoreMeta();
+    const queue = await loadQueue();
+
+    let targetProducts = [];
+    if (mode === 'batch') {
+      const allProducts = await prisma.product.findMany({
+        where: { inStock: true },
+        orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }],
+        take: 40,
+      });
+      // Prefer products not already pending/approved in queue
+      const activeIds = new Set(
+        queue.filter((p) => p.status === 'PENDING_APPROVAL' || p.status === 'APPROVED').map((p) => p.productId)
+      );
+      const fresh = allProducts.filter((p) => !activeIds.has(p.id));
+      const pool = fresh.length >= batchCount ? fresh : allProducts;
+      // Pick diverse items (mix categories when possible)
+      const count = Math.min(Math.max(1, Number(batchCount) || 3), 5);
+      targetProducts = pool.slice(0, count);
+    } else {
+      if (!productId) {
+        return res.status(400).json({ error: 'Please select a product to generate a campaign.' });
+      }
+      const prod = await prisma.product.findUnique({ where: { id: productId } });
+      if (!prod) {
+        return res.status(404).json({ error: 'Selected product not found.' });
+      }
+      targetProducts = [prod];
+    }
+
+    if (targetProducts.length === 0) {
+      return res.status(400).json({ error: 'No in-stock products available to draft campaigns.' });
+    }
+
+    const safePlatforms = Array.isArray(platforms) && platforms.length > 0
+      ? platforms.filter((p) => ['facebook', 'instagram', 'tiktok'].includes(p))
+      : ['facebook', 'instagram', 'tiktok'];
+
+    const createdPosts = [];
+    for (const prod of targetProducts) {
+      const aiCopy =
+        (await generateWithGeminiIfConfigured(config, prod, storeMeta, language, tone)) ||
+        buildSmartTemplateCampaign(prod, storeMeta, language, tone);
+
+      const now = new Date().toISOString();
+      const postObj = {
+        id: 'mkt_' + crypto.randomBytes(6).toString('hex'),
+        productId: prod.id,
+        productTitle: prod.title,
+        productBrand: prod.brand || 'TECHLA',
+        productCategory: prod.category || 'Electronics',
+        productImage: prod.image || (Array.isArray(prod.images) ? prod.images[0] : '') || '',
+        productPrice: Number(prod.price || 0),
+        productOriginalPrice: prod.originalPrice ? Number(prod.originalPrice) : null,
+        productCondition: prod.condition || 'TECHLA Verified Warranty',
+        language,
+        tone,
+        platforms: safePlatforms,
+        facebookCaption: aiCopy.facebookCaption || '',
+        instagramCaption: aiCopy.instagramCaption || '',
+        tiktokCaption: aiCopy.tiktokCaption || '',
+        tiktokScript: Array.isArray(aiCopy.tiktokScript) ? aiCopy.tiktokScript : [],
+        hashtags: aiCopy.hashtags || '#TechlaLK',
+        posterBadge: aiCopy.posterBadge || 'TECHLA DEAL',
+        posterHeadline: aiCopy.posterHeadline || prod.title.slice(0, 60),
+        posterSubheadline: aiCopy.posterSubheadline || `Hotline: ${storeMeta.hotline}`,
+        hotline: storeMeta.hotline,
+        status: 'PENDING_APPROVAL', // ALWAYS requires Admin approval
+        generatedEngine: aiCopy._modelUsed
+          ? `Gemini AI (${aiCopy._modelUsed})`
+          : 'TECHLA Smart AI Engine',
+        createdBy: 'AI_AGENT',
+        approvedBy: null,
+        approvedAt: null,
+        publishedAt: null,
+        publishResults: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      createdPosts.push(postObj);
+    }
+
+    const nextQueue = [...createdPosts, ...queue].slice(0, 100);
+    await saveQueue(nextQueue);
+
+    res.status(201).json({
+      message: `${createdPosts.length} AI campaign draft${createdPosts.length > 1 ? 's' : ''} created and placed in Pending Approval Queue.`,
+      posts: createdPosts,
+    });
+  } catch (err) {
+    console.error('generateCampaignDrafts error:', err);
+    res.status(500).json({ error: 'Failed to generate AI campaign drafts' });
+  }
+};
+
+/**
+ * External AI Agent (n8n / Zapier / Make) Ingest Endpoint
+ * Protected by x-agent-secret header.
+ * HARD RULE: External agents can ONLY submit drafts into PENDING_APPROVAL — NEVER approve or publish!
+ */
+exports.ingestExternalAgentDraft = async (req, res) => {
+  try {
+    const config = await loadConfig();
+    const providedSecret = String(req.headers['x-agent-secret'] || req.body?.agentSecret || '').trim();
+    if (!providedSecret || providedSecret !== config.agentIngestSecret) {
+      return res.status(401).json({ error: 'Invalid or missing x-agent-secret header' });
+    }
+
+    const body = req.body || {};
+    if (!body.facebookCaption && !body.instagramCaption && !body.tiktokCaption) {
+      return res.status(400).json({ error: 'At least one platform caption is required' });
+    }
+
+    const storeMeta = await getStoreMeta();
+    const now = new Date().toISOString();
+    const draft = {
+      id: 'mkt_' + crypto.randomBytes(6).toString('hex'),
+      productId: body.productId || null,
+      productTitle: String(body.productTitle || 'External AI Agent Draft').slice(0, 140),
+      productBrand: String(body.productBrand || 'TECHLA').slice(0, 60),
+      productCategory: String(body.productCategory || 'Marketing').slice(0, 60),
+      productImage: String(body.productImage || '').slice(0, 500),
+      productPrice: Number(body.productPrice || 0),
+      productOriginalPrice: body.productOriginalPrice ? Number(body.productOriginalPrice) : null,
+      productCondition: String(body.productCondition || 'TECHLA Verified').slice(0, 80),
+      language: body.language || 'english',
+      tone: body.tone || 'sales',
+      platforms: Array.isArray(body.platforms) ? body.platforms : ['facebook', 'instagram', 'tiktok'],
+      facebookCaption: String(body.facebookCaption || ''),
+      instagramCaption: String(body.instagramCaption || ''),
+      tiktokCaption: String(body.tiktokCaption || ''),
+      tiktokScript: Array.isArray(body.tiktokScript) ? body.tiktokScript : [],
+      hashtags: String(body.hashtags || '#TechlaLK'),
+      posterBadge: String(body.posterBadge || 'AI DRAFT'),
+      posterHeadline: String(body.posterHeadline || body.productTitle || 'TECHLA OFFER').slice(0, 65),
+      posterSubheadline: String(body.posterSubheadline || `Hotline: ${storeMeta.hotline}`).slice(0, 80),
+      hotline: storeMeta.hotline,
+      status: 'PENDING_APPROVAL', // FORCED: External agents can NEVER self-approve
+      generatedEngine: 'External n8n / AI Agent',
+      createdBy: 'N8N_AGENT',
+      approvedBy: null,
+      approvedAt: null,
+      publishedAt: null,
+      publishResults: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    const queue = await loadQueue();
+    await saveQueue([draft, ...queue].slice(0, 100));
+
+    res.status(201).json({
+      message: 'Draft queued for Admin approval. It will NOT be published until approved by Admin.',
+      id: draft.id,
+      status: draft.status,
+    });
+  } catch (err) {
+    console.error('ingestExternalAgentDraft error:', err);
+    res.status(500).json({ error: 'Failed to queue external AI draft' });
+  }
+};
+
+/**
+ * Admin: Edit Draft Content Before Approving / Publishing
+ */
+exports.updateMarketingPost = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const body = req.body || {};
+    const queue = await loadQueue();
+    const idx = queue.findIndex((p) => p.id === id);
+    if (idx === -1) return res.status(404).json({ error: 'Marketing draft not found' });
+
+    const current = queue[idx];
+    const updated = {
+      ...current,
+      facebookCaption: body.facebookCaption !== undefined ? String(body.facebookCaption) : current.facebookCaption,
+      instagramCaption: body.instagramCaption !== undefined ? String(body.instagramCaption) : current.instagramCaption,
+      tiktokCaption: body.tiktokCaption !== undefined ? String(body.tiktokCaption) : current.tiktokCaption,
+      tiktokScript: Array.isArray(body.tiktokScript) ? body.tiktokScript : current.tiktokScript,
+      hashtags: body.hashtags !== undefined ? String(body.hashtags) : current.hashtags,
+      posterBadge: body.posterBadge !== undefined ? String(body.posterBadge) : current.posterBadge,
+      posterHeadline: body.posterHeadline !== undefined ? String(body.posterHeadline) : current.posterHeadline,
+      posterSubheadline: body.posterSubheadline !== undefined ? String(body.posterSubheadline) : current.posterSubheadline,
+      platforms: Array.isArray(body.platforms) ? body.platforms : current.platforms,
+      updatedAt: new Date().toISOString(),
+    };
+
+    queue[idx] = updated;
+    await saveQueue(queue);
+    res.json(updated);
+  } catch (err) {
+    console.error('updateMarketingPost error:', err);
+    res.status(500).json({ error: 'Failed to update marketing draft' });
+  }
+};
+
+/**
+ * Admin: Explicitly Approve, Reject, or Reset a Draft
+ */
+exports.updateApprovalStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { action, note } = req.body || {};
+    const queue = await loadQueue();
+    const idx = queue.findIndex((p) => p.id === id);
+    if (idx === -1) return res.status(404).json({ error: 'Marketing draft not found' });
+
+    const now = new Date().toISOString();
+    const adminIdentity = req.user?.email || req.user?.name || 'Admin';
+    const current = queue[idx];
+
+    if (action === 'approve') {
+      queue[idx] = {
+        ...current,
+        status: 'APPROVED',
+        approvedBy: adminIdentity,
+        approvedAt: now,
+        rejectionNote: null,
+        updatedAt: now,
+      };
+    } else if (action === 'reject') {
+      queue[idx] = {
+        ...current,
+        status: 'REJECTED',
+        approvedBy: null,
+        approvedAt: null,
+        rejectionNote: note ? String(note).slice(0, 200) : 'Rejected by Admin',
+        updatedAt: now,
+      };
+    } else if (action === 'mark_published') {
+      if (current.status !== 'APPROVED') {
+        return res.status(403).json({
+          error: 'Admin approval is required before marking a post as published.',
+        });
+      }
+      queue[idx] = {
+        ...current,
+        status: 'PUBLISHED',
+        publishedAt: now,
+        publishResults: {
+          ...(current.publishResults || {}),
+          manual: { ok: true, message: `Marked as published manually by ${adminIdentity}` },
+        },
+        updatedAt: now,
+      };
+    } else if (action === 'reset') {
+      queue[idx] = {
+        ...current,
+        status: 'PENDING_APPROVAL',
+        approvedBy: null,
+        approvedAt: null,
+        updatedAt: now,
+      };
+    } else {
+      return res.status(400).json({ error: 'Invalid action. Use approve, reject, reset, or mark_published.' });
+    }
+
+    await saveQueue(queue);
+    res.json(queue[idx]);
+  } catch (err) {
+    console.error('updateApprovalStatus error:', err);
+    res.status(500).json({ error: 'Failed to update approval status' });
+  }
+};
+
+/**
+ * Scheduled Daily AI Agent Auto-Draft Endpoint (GitHub Actions Cron / n8n)
+ * Protected by x-agent-secret header.
+ * HARD RULE: Picks fresh in-stock store product(s), drafts via Gemini AI, and ALWAYS saves as PENDING_APPROVAL.
+ * NEVER approves and NEVER publishes!
+ */
+exports.triggerDailyAutoDraft = async (req, res) => {
+  try {
+    const config = await loadConfig();
+    const providedSecret = String(req.headers['x-agent-secret'] || req.body?.agentSecret || '').trim();
+    if (!providedSecret || providedSecret !== config.agentIngestSecret) {
+      return res.status(401).json({ error: 'Invalid or missing x-agent-secret header' });
+    }
+
+    const body = req.body || {};
+    const count = Math.min(Math.max(1, Number(body.count) || 1), 3);
+    const language = ['english', 'english_sinhala', 'sinhala'].includes(body.language)
+      ? body.language
+      : ['english', 'english_sinhala', 'sinhala'].includes(config.defaultLanguage)
+      ? config.defaultLanguage
+      : 'english';
+    const tone = ['sales', 'promo', 'educational'].includes(body.tone) ? body.tone : 'sales';
+
+    const storeMeta = await getStoreMeta();
+    const queue = await loadQueue();
+
+    // Prevent queue bloat: if there are already 10+ unreviewed pending drafts, skip gently
+    const pendingCount = queue.filter((p) => p.status === 'PENDING_APPROVAL').length;
+    if (pendingCount >= 12 && !body.force) {
+      return res.json({
+        skipped: true,
+        message: `Skipped auto-draft: ${pendingCount} drafts already waiting for Admin approval.`,
+      });
+    }
+
+    const allProducts = await prisma.product.findMany({
+      where: { inStock: true },
+      orderBy: [{ featured: 'desc' }, { createdAt: 'desc' }],
+      take: 60,
+    });
+    if (allProducts.length === 0) {
+      return res.status(400).json({ error: 'No in-stock products available' });
+    }
+
+    // Rotate cleanly: avoid products drafted in the last 15 queue entries first
+    const recentIds = new Set(queue.slice(0, 15).map((p) => p.productId).filter(Boolean));
+    const freshPool = allProducts.filter((p) => !recentIds.has(p.id));
+    const pool = freshPool.length >= count ? freshPool : allProducts;
+
+    // Pick randomized fresh items from pool
+    const shuffled = [...pool].sort(() => Math.random() - 0.5);
+    const chosen = shuffled.slice(0, count);
+
+    const created = [];
+    for (const prod of chosen) {
+      const aiCopy =
+        (await generateWithGeminiIfConfigured(config, prod, storeMeta, language, tone)) ||
+        buildSmartTemplateCampaign(prod, storeMeta, language, tone);
+
+      const now = new Date().toISOString();
+      created.push({
+        id: 'mkt_' + crypto.randomBytes(6).toString('hex'),
+        productId: prod.id,
+        productTitle: prod.title,
+        productBrand: prod.brand || 'TECHLA',
+        productCategory: prod.category || 'Electronics',
+        productImage: prod.image || (Array.isArray(prod.images) ? prod.images[0] : '') || '',
+        productPrice: Number(prod.price || 0),
+        productOriginalPrice: prod.originalPrice ? Number(prod.originalPrice) : null,
+        productCondition: prod.condition || 'TECHLA Verified Warranty',
+        language,
+        tone,
+        platforms: ['facebook', 'instagram', 'tiktok'],
+        facebookCaption: aiCopy.facebookCaption || '',
+        instagramCaption: aiCopy.instagramCaption || '',
+        tiktokCaption: aiCopy.tiktokCaption || '',
+        tiktokScript: Array.isArray(aiCopy.tiktokScript) ? aiCopy.tiktokScript : [],
+        hashtags: aiCopy.hashtags || '#TechlaLK',
+        posterBadge: aiCopy.posterBadge || 'DAILY DEAL',
+        posterHeadline: aiCopy.posterHeadline || prod.title.slice(0, 60),
+        posterSubheadline: aiCopy.posterSubheadline || `Hotline: ${storeMeta.hotline}`,
+        hotline: storeMeta.hotline,
+        status: 'PENDING_APPROVAL', // FORCED: NEVER auto-publishes!
+        generatedEngine: aiCopy._modelUsed
+          ? `Daily AI Agent (${aiCopy._modelUsed})`
+          : 'Daily TECHLA AI Agent',
+        createdBy: 'DAILY_AI_AGENT',
+        approvedBy: null,
+        approvedAt: null,
+        publishedAt: null,
+        publishResults: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
+    await saveQueue([...created, ...queue].slice(0, 100));
+
+    res.status(201).json({
+      message: `Daily AI Agent created ${created.length} draft(s) in PENDING_APPROVAL. Waiting for Admin approval.`,
+      ids: created.map((c) => c.id),
+      titles: created.map((c) => c.productTitle),
+      status: 'PENDING_APPROVAL',
+    });
+  } catch (err) {
+    console.error('triggerDailyAutoDraft error:', err);
+    res.status(500).json({ error: 'Daily AI auto-draft failed' });
+  }
+};
+
+/**
+ * Admin: Publish Approved Post to Connected Social Channels (FB / IG / n8n Webhook)
+ * STRICT SECURITY GATE: Rejects with 403 if status !== 'APPROVED'!
+ */
+exports.publishApprovedPost = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { targetPlatforms, posterDataUrl } = req.body || {};
+    const queue = await loadQueue();
+    const idx = queue.findIndex((p) => p.id === id);
+    if (idx === -1) return res.status(404).json({ error: 'Marketing draft not found' });
+
+    const post = queue[idx];
+
+    // STRICT HUMAN-IN-THE-LOOP GATE: NEVER publish without explicit Admin approval!
+    if (post.status !== 'APPROVED') {
+      return res.status(403).json({
+        error: 'BLOCKED: Admin approval is strictly required before publishing to social media.',
+        currentStatus: post.status,
+      });
+    }
+
+    const config = await loadConfig();
+    const requested = Array.isArray(targetPlatforms) && targetPlatforms.length > 0
+      ? targetPlatforms
+      : post.platforms || ['facebook', 'instagram', 'tiktok'];
+
+    const publicImageUrl = resolvePublicImageUrl(post.productImage);
+    const parsedPoster = posterDataUrl ? parseImageDataUrl(posterDataUrl) : null;
+
+    // For Instagram & Webhooks, expose a short-lived HTTPS poster URL if running on public host
+    let igImageUrl = publicImageUrl;
+    const hostHeader = String(req.get('host') || '');
+    const isPublicHost = hostHeader && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(hostHeader);
+    if (parsedPoster && isPublicHost) {
+      const tempToken = storeTempPoster(parsedPoster.buffer, parsedPoster.mimeType);
+      igImageUrl = `https://${hostHeader}/api/marketing/poster-temp/${tempToken}`;
+    }
+
+    const results = {};
+    let anyPublished = false;
+    let anyConfigured = false;
+
+    // 1. Official Facebook Page Graph API (Supports Direct Binary Branded Poster Upload!)
+    if (requested.includes('facebook') && config.facebookPageId && config.facebookPageAccessToken) {
+      anyConfigured = true;
+      try {
+        let fbRes;
+        if (parsedPoster) {
+          const fbEndpoint = `https://graph.facebook.com/v21.0/${encodeURIComponent(config.facebookPageId)}/photos`;
+          const form = new FormData();
+          const blob = new Blob([parsedPoster.buffer], { type: parsedPoster.mimeType });
+          form.append('source', blob, `techla-promo.${parsedPoster.ext}`);
+          form.append('caption', post.facebookCaption || '');
+          form.append('access_token', config.facebookPageAccessToken);
+
+          fbRes = await fetch(fbEndpoint, {
+            method: 'POST',
+            body: form,
+          });
+        } else {
+          const fbEndpoint = publicImageUrl
+            ? `https://graph.facebook.com/v21.0/${encodeURIComponent(config.facebookPageId)}/photos`
+            : `https://graph.facebook.com/v21.0/${encodeURIComponent(config.facebookPageId)}/feed`;
+          const fbBody = publicImageUrl
+            ? {
+                url: publicImageUrl,
+                caption: post.facebookCaption,
+                access_token: config.facebookPageAccessToken,
+              }
+            : {
+                message: post.facebookCaption,
+                access_token: config.facebookPageAccessToken,
+              };
+
+          fbRes = await fetch(fbEndpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(fbBody),
+          });
+        }
+
+        const fbData = await fbRes.json();
+        if (fbRes.ok && (fbData.id || fbData.post_id)) {
+          anyPublished = true;
+          results.facebook = {
+            ok: true,
+            postId: fbData.post_id || fbData.id,
+            message: parsedPoster
+              ? 'Published Branded TECHLA Poster to Facebook Page!'
+              : 'Published to Facebook Page!',
+          };
+        } else {
+          results.facebook = { ok: false, message: fbData?.error?.message || 'Facebook Graph API rejected request' };
+        }
+      } catch (e) {
+        results.facebook = { ok: false, message: e.message };
+      }
+    } else if (requested.includes('facebook')) {
+      results.facebook = { ok: false, notConfigured: true, message: 'Facebook Page API not connected yet — copy caption & poster to post manually or add token in API Settings.' };
+    }
+
+    // 2. Official Instagram Business Graph API (Uses Branded Poster HTTPS URL on live host, or product URL)
+    if (requested.includes('instagram') && config.instagramBusinessId && config.facebookPageAccessToken) {
+      anyConfigured = true;
+      if (!igImageUrl) {
+        results.instagram = {
+          ok: false,
+          message: 'Instagram API requires a public HTTPS image URL. Publish from live techla.lk/admin for automatic Branded Poster IG upload!',
+        };
+      } else {
+        try {
+          const createRes = await fetch(
+            `https://graph.facebook.com/v21.0/${encodeURIComponent(config.instagramBusinessId)}/media`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                image_url: igImageUrl,
+                caption: post.instagramCaption,
+                access_token: config.facebookPageAccessToken,
+              }),
+            }
+          );
+          const createData = await createRes.json();
+          if (!createRes.ok || !createData.id) {
+            results.instagram = { ok: false, message: createData?.error?.message || 'IG media container creation failed' };
+          } else {
+            const pubRes = await fetch(
+              `https://graph.facebook.com/v21.0/${encodeURIComponent(config.instagramBusinessId)}/media_publish`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  creation_id: createData.id,
+                  access_token: config.facebookPageAccessToken,
+                }),
+              }
+            );
+            const pubData = await pubRes.json();
+            if (pubRes.ok && pubData.id) {
+              anyPublished = true;
+              results.instagram = {
+                ok: true,
+                postId: pubData.id,
+                message: parsedPoster && isPublicHost
+                  ? 'Published Branded TECHLA Poster to Instagram!'
+                  : 'Published to Instagram Business!',
+              };
+            } else {
+              results.instagram = { ok: false, message: pubData?.error?.message || 'IG publish step failed' };
+            }
+          }
+        } catch (e) {
+          results.instagram = { ok: false, message: e.message };
+        }
+      }
+    } else if (requested.includes('instagram')) {
+      results.instagram = { ok: false, notConfigured: true, message: 'Instagram Business ID not added yet — add it in API Settings anytime once your IG Business account is ready.' };
+    }
+
+    // 3. n8n / Zapier / TikTok Approved-Post Webhook (ONLY fires after Admin Approval!)
+    if (config.n8nWebhookUrl) {
+      anyConfigured = true;
+      try {
+        const whRes = await fetch(config.n8nWebhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'TECHLA_MARKETING_POST_APPROVED',
+            approvedBy: post.approvedBy,
+            approvedAt: post.approvedAt,
+            platforms: requested,
+            post: {
+              id: post.id,
+              productTitle: post.productTitle,
+              productPrice: post.productPrice,
+              productImageUrl: igImageUrl || publicImageUrl,
+              facebookCaption: post.facebookCaption,
+              instagramCaption: post.instagramCaption,
+              tiktokCaption: post.tiktokCaption,
+              tiktokScript: post.tiktokScript,
+              hashtags: post.hashtags,
+            },
+          }),
+        });
+        if (whRes.ok) {
+          anyPublished = true;
+          results.webhook = { ok: true, message: 'Dispatched approved post to n8n / automation webhook!' };
+        } else {
+          results.webhook = { ok: false, message: `Webhook returned HTTP ${whRes.status}` };
+        }
+      } catch (e) {
+        results.webhook = { ok: false, message: e.message };
+      }
+    } else if (requested.includes('tiktok')) {
+      results.tiktok = {
+        ok: false,
+        notConfigured: true,
+        message: 'TikTok: Download the 9:16 Poster & Copy Script above (or connect n8n Webhook in API Settings).',
+      };
+    }
+
+    if (!anyConfigured) {
+      return res.status(400).json({
+        error:
+          'No social API or n8n Webhook is connected yet. Connect Facebook/Instagram/n8n in "API & n8n Settings", OR download the branded poster & copy the captions and click "Mark Posted".',
+        results,
+      });
+    }
+
+    const now = new Date().toISOString();
+    queue[idx] = {
+      ...post,
+      status: anyPublished ? 'PUBLISHED' : 'APPROVED',
+      publishedAt: anyPublished ? now : post.publishedAt,
+      publishResults: results,
+      updatedAt: now,
+    };
+    await saveQueue(queue);
+
+    res.json({
+      published: anyPublished,
+      post: queue[idx],
+      results,
+    });
+  } catch (err) {
+    console.error('publishApprovedPost error:', err);
+    res.status(500).json({ error: 'Failed to publish approved post' });
+  }
+};
+
+/**
+ * Admin: Delete Marketing Draft
+ */
+exports.deleteMarketingPost = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const queue = await loadQueue();
+    const nextQueue = queue.filter((p) => p.id !== id);
+    if (nextQueue.length === queue.length) {
+      return res.status(404).json({ error: 'Marketing draft not found' });
+    }
+    await saveQueue(nextQueue);
+    res.json({ message: 'Marketing draft deleted', id });
+  } catch (err) {
+    console.error('deleteMarketingPost error:', err);
+    res.status(500).json({ error: 'Failed to delete marketing draft' });
+  }
+};

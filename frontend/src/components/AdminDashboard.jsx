@@ -7,6 +7,7 @@ import { API_BASE_URL } from '../constants/api';
 import { isPositiveNumber, isNonNegativeInt, isValidPassword } from '../utils/validators';
 import { invalidateClientCache } from '../utils/storeCache';
 import QuotationModal from './QuotationModal';
+import AdminMarketingHub from './AdminMarketingHub';
 import { compressAndOptimizeImage } from '../utils/imageOptimizer';
 import { parsePhoneNumbers, joinPhoneList } from '../utils/phoneHelpers';
 
@@ -1163,6 +1164,19 @@ export default function AdminDashboard() {
             >
               <i className="fa-solid fa-file-invoice" />
               <span>Quotation Builder</span>
+            </button>
+
+            {/* AI DIGITAL MARKETING HUB (FB / IG / TIKTOK — ADMIN APPROVAL REQUIRED) */}
+            <button
+              onClick={() => setActiveTab('marketing')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+                activeTab === 'marketing'
+                  ? 'bg-techla-600 text-white shadow-md shadow-techla-500/20'
+                  : 'bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+              }`}
+            >
+              <i className="fa-solid fa-bullhorn" />
+              <span>AI Marketing</span>
             </button>
 
             {/* NEW SETTINGS & SECURITY TAB */}
@@ -3566,6 +3580,11 @@ export default function AdminDashboard() {
               )}
             </div>
           </div>
+        )}
+
+        {/* ==================== TAB: AI DIGITAL MARKETING HUB (FB / IG / TIKTOK) ==================== */}
+        {activeTab === 'marketing' && (
+          <AdminMarketingHub token={token} products={products} />
         )}
 
         {/* ==================== TAB 4: SENSE.LK STYLE QUOTATION BUILDER ==================== */}
