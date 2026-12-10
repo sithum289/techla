@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { fetchSettingsCached } from '../utils/storeCache';
+import { parsePhoneNumbers, toTelHref } from '../utils/phoneHelpers';
 import {
   isValidName,
   isValidEmail,
@@ -110,12 +111,21 @@ export default function ContactForm() {
                 </div>
                 <div>
                   <p className="text-xs text-slate-500 dark:text-slate-400 font-tech">DIRECT HOTLINE</p>
-                  <a
-                    href={`tel:${siteSettings.hotlinePhone.replace(/[^0-9+]/g, '')}`}
-                    className="text-sm font-semibold text-slate-900 dark:text-white hover:text-techla-600 dark:hover:text-cyanGlow transition-colors"
-                  >
-                    {siteSettings.hotlinePhone}
-                  </a>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    {parsePhoneNumbers(siteSettings.hotlinePhone).map((num, idx, arr) => (
+                      <React.Fragment key={idx}>
+                        <a
+                          href={toTelHref(num)}
+                          className="text-sm font-semibold text-slate-900 dark:text-white hover:text-techla-600 dark:hover:text-cyanGlow transition-colors"
+                        >
+                          {num}
+                        </a>
+                        {idx < arr.length - 1 && (
+                          <span className="text-slate-400 dark:text-slate-500 text-xs">/</span>
+                        )}
+                      </React.Fragment>
+                    ))}
+                  </div>
                 </div>
               </div>
 

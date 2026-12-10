@@ -78,7 +78,7 @@ export default function Footer() {
             <h4 className="font-heading text-sm font-bold text-white uppercase tracking-wider font-tech">Smart Devices</h4>
             <ul className="space-y-2">
               <li>
-                <Link to="/catalog/smart-devices?sub=Laptops+%26+Computers" className="hover:text-cyanGlow transition-colors">
+                <Link to="/catalog/smart-devices?sub=Laptops" className="hover:text-cyanGlow transition-colors">
                   Laptops
                 </Link>
               </li>
@@ -88,8 +88,13 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
-                <Link to="/catalog/smart-devices?sub=Computer+Hardware+%26+Parts" className="hover:text-cyanGlow transition-colors">
-                  Computers
+                <Link to="/catalog/smart-devices?sub=Desktop+Full+Sets" className="hover:text-cyanGlow transition-colors">
+                  Desktop Full Sets
+                </Link>
+              </li>
+              <li>
+                <Link to="/catalog/smart-devices?sub=Desktop+CPUs" className="hover:text-cyanGlow transition-colors">
+                  Desktop CPUs
                 </Link>
               </li>
               <li>

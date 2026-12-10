@@ -12,6 +12,7 @@ import {
   cleanPhone,
 } from '../utils/validators';
 import { saveRecentOrder } from '../utils/recentOrders';
+import { parsePhoneNumbers, toTelHref } from '../utils/phoneHelpers';
 
 export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
   const { cartItems, totalAmount, clearCart, setIsCartOpen } = useCart();
@@ -206,6 +207,8 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     )}`;
 
   const activeHotline = settings.paymentHotline || settings.hotlinePhone || '+94 77 123 4567';
+  const hotlineNumbers = parsePhoneNumbers(activeHotline);
+  const primaryHotline = hotlineNumbers[0] || activeHotline;
   const cleanWhatsappNum = String(settings.whatsappNumber || '94771234567').replace(/[^0-9]/g, '');
 
   const buildSlipWhatsAppUrl = () => {
@@ -287,7 +290,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                     📸 <strong>Please share your Bank Deposit Slip / Transaction Screenshot via WhatsApp.</strong>
                   </p>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400">
-                    Send the payment receipt along with your Order Reference <strong>#{orderSuccess.id.slice(0, 8).toUpperCase()}</strong> to our official WhatsApp at <strong>+{settings.whatsappNumber}</strong> for priority order verification and dispatch.
+                    Send the payment receipt along with your Order Reference <strong>#{orderSuccess.id.slice(0, 8).toUpperCase()}</strong> to our official WhatsApp at <strong>+{cleanWhatsappNum}</strong> for priority order verification and dispatch.
                   </p>
                 </div>
               ) : (
@@ -304,7 +307,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
 
             <div className="flex flex-col sm:flex-row gap-2 pt-2">
               <a
-                href={`https://wa.me/${settings.whatsappNumber}?text=${encodeURIComponent(
+                href={`https://wa.me/${cleanWhatsappNum}?text=${encodeURIComponent(
                   `Hi TECHLA, I placed Order #${orderSuccess.id.slice(0, 8).toUpperCase()} for LKR ${Number(checkoutTotal).toLocaleString()} via ${orderSuccess.paymentMethod?.toUpperCase()}. Here is my payment receipt / inquiry.`
                 )}`}
                 target="_blank"
@@ -793,14 +796,24 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 block font-bold uppercase tracking-wider">
                         Payment Assistance & Doubts?
                       </span>
-                      <span className="font-black text-slate-900 dark:text-white text-xs">
-                        Call Hotline: {activeHotline}
-                      </span>
+                      <div className="font-black text-slate-900 dark:text-white text-xs flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                        <span>Call Hotline:</span>
+                        {hotlineNumbers.map((num, idx) => (
+                          <React.Fragment key={idx}>
+                            <a href={toTelHref(num)} className="hover:text-blue-600 dark:hover:text-cyan-400 hover:underline">
+                              {num}
+                            </a>
+                            {idx < hotlineNumbers.length - 1 && (
+                              <span className="text-slate-400 font-normal">/</span>
+                            )}
+                          </React.Fragment>
+                        ))}
+                      </div>
                     </div>
                   </div>
                   <a
-                    href={`tel:${activeHotline.replace(/\s+/g, '')}`}
-                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
+                    href={toTelHref(primaryHotline)}
+                    className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all active:scale-95 shrink-0"
                   >
                     <i className="fa-solid fa-phone" />
                     <span>Call Now</span>

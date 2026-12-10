@@ -8,6 +8,7 @@ import { isPositiveNumber, isNonNegativeInt, isValidPassword } from '../utils/va
 import { invalidateClientCache } from '../utils/storeCache';
 import QuotationModal from './QuotationModal';
 import { compressAndOptimizeImage } from '../utils/imageOptimizer';
+import { parsePhoneNumbers, joinPhoneNumbers } from '../utils/phoneHelpers';
 
 export default function AdminDashboard() {
   const { user, token, isAdmin, loading: authLoading } = useAuth();
@@ -106,6 +107,10 @@ export default function AdminDashboard() {
   });
   const [settingsMsg, setSettingsMsg] = useState('');
   const [settingsLoading, setSettingsLoading] = useState(false);
+  const [hotline1, setHotline1] = useState('+94 77 123 4567');
+  const [hotline2, setHotline2] = useState('');
+  const [paymentHotline1, setPaymentHotline1] = useState('+94 77 123 4567');
+  const [paymentHotline2, setPaymentHotline2] = useState('');
 
   // Change Password State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -651,7 +656,15 @@ export default function AdminDashboard() {
       const res = await fetch(`${API_BASE_URL}/settings`);
       if (res.ok) {
         const data = await res.json();
-        if (data) setSiteSettings(data);
+        if (data) {
+          setSiteSettings(data);
+          const hotlines = parsePhoneNumbers(data.hotlinePhone);
+          setHotline1(hotlines[0] || '');
+          setHotline2(hotlines[1] || '');
+          const payHotlines = parsePhoneNumbers(data.paymentHotline);
+          setPaymentHotline1(payHotlines[0] || '');
+          setPaymentHotline2(payHotlines[1] || '');
+        }
       }
     } catch (err) {
       console.error(err);
@@ -868,16 +881,22 @@ export default function AdminDashboard() {
     setSettingsLoading(true);
     setSettingsMsg('');
     try {
+      const payload = {
+        ...siteSettings,
+        hotlinePhone: joinPhoneNumbers(hotline1, hotline2) || siteSettings.hotlinePhone,
+        paymentHotline: joinPhoneNumbers(paymentHotline1, paymentHotline2) || siteSettings.paymentHotline,
+      };
       const res = await fetch(`${API_BASE_URL}/settings`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(siteSettings),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (res.ok) {
+        setSiteSettings(payload);
         invalidateClientCache('settings');
         setSettingsMsg('✅ Settings updated successfully!');
       } else {
@@ -3010,18 +3029,54 @@ export default function AdminDashboard() {
               )}
 
               <div className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                    Hotline Phone (Display on Navbar)
-                  </label>
-                  <input
-                    type="text"
-                    value={siteSettings.hotlinePhone}
-                    onChange={(e) => setSiteSettings({ ...siteSettings, hotlinePhone: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
-                    placeholder="+94 77 123 4567"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      Hotline Phone 1 (Primary)
+                    </label>
+                    <input
+                      type="text"
+                      value={hotline1}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setHotline1(val);
+                        setSiteSettings((prev) => ({
+                          ...prev,
+                          hotlinePhone: joinPhoneNumbers(val, hotline2),
+                        }));
+                      }}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+                      placeholder="+94 75 640 4100"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                      Hotline Phone 2 (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={hotline2}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setHotline2(val);
+                        setSiteSettings((prev) => ({
+                          ...prev,
+                          hotlinePhone: joinPhoneNumbers(hotline1, val),
+                        }));
+                      }}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+                      placeholder="+94 77 123 4567"
+                    />
+                  </div>
                 </div>
+                {(hotline1.trim() || hotline2.trim()) && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-1">
+                    Displayed on site as:{' '}
+                    <span className="font-bold text-slate-700 dark:text-slate-200">
+                      {joinPhoneNumbers(hotline1, hotline2)}
+                    </span>
+                  </p>
+                )}
 
                 <div>
                   <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
@@ -3179,17 +3234,45 @@ export default function AdminDashboard() {
                     />
                   </div>
 
-                  <div>
-                    <label className="block text-[10px] font-bold text-slate-400 mb-1">
-                      Payment Support Hotline (Customer Call Now button)
-                    </label>
-                    <input
-                      type="text"
-                      value={siteSettings.paymentHotline || ''}
-                      onChange={(e) => setSiteSettings({ ...siteSettings, paymentHotline: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-xs font-semibold"
-                      placeholder="+94 77 123 4567"
-                    />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-400 mb-1">
+                        Payment Hotline 1 (Primary)
+                      </label>
+                      <input
+                        type="text"
+                        value={paymentHotline1}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPaymentHotline1(val);
+                          setSiteSettings((prev) => ({
+                            ...prev,
+                            paymentHotline: joinPhoneNumbers(val, paymentHotline2),
+                          }));
+                        }}
+                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-xs font-semibold"
+                        placeholder="+94 75 640 4100"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-400 mb-1">
+                        Payment Hotline 2 (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={paymentHotline2}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setPaymentHotline2(val);
+                          setSiteSettings((prev) => ({
+                            ...prev,
+                            paymentHotline: joinPhoneNumbers(paymentHotline1, val),
+                          }));
+                        }}
+                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-xs font-semibold"
+                        placeholder="+94 77 123 4567"
+                      />
+                    </div>
                   </div>
                 </div>
 

@@ -31,7 +31,7 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
     fetchSettingsCached()
       .then((data) => {
         if (data && data.hotlinePhone) setHotline(data.hotlinePhone);
-        if (data && data.whatsappNumber) setWhatsappNum(data.whatsappNumber);
+        if (data && data.whatsappNumber) setWhatsappNum(data.whatsappNumber.replace(/[^0-9]/g, ''));
       })
       .catch(() => {});
 

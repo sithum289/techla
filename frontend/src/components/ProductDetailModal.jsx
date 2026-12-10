@@ -6,6 +6,7 @@ import { fetchSettingsCached, getCachedProducts, fetchProductsCached } from '../
 import { API_BASE_URL } from '../constants/api';
 import GuestCheckoutModal from './GuestCheckoutModal';
 import QuotationModal from './QuotationModal';
+import { parsePhoneNumbers, toTelHref } from '../utils/phoneHelpers';
 
 export default function ProductDetailModal({ product: initialProduct, initialVariantIdx = 0, onClose }) {
   const { addToCart } = useCart();
@@ -43,7 +44,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
           }
           setStoreSettings((prev) => ({
             ...prev,
-            hotlinePhone: data.paymentHotline || data.hotlinePhone || prev.hotlinePhone,
+            hotlinePhone: data.hotlinePhone || data.paymentHotline || prev.hotlinePhone,
             showroomAddress: data.showroomAddress || prev.showroomAddress,
             codAvailableArea: data.codAvailableArea || prev.codAvailableArea,
             bankName: data.bankName || prev.bankName,
@@ -743,12 +744,21 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                       <i className="fa-solid fa-headset text-blue-500 mt-0.5 w-4 text-center shrink-0" />
                       <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
                         <strong className="text-slate-900 dark:text-white block">Hotline &amp; Warranty Support</strong>
-                        <a
-                          href={`tel:${String(storeSettings.hotlinePhone || '').replace(/\s+/g, '')}`}
-                          className="font-bold text-techla-600 dark:text-cyan-400 hover:underline"
-                        >
-                          {storeSettings.hotlinePhone}
-                        </a>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          {parsePhoneNumbers(storeSettings.hotlinePhone).map((num, idx, arr) => (
+                            <React.Fragment key={idx}>
+                              <a
+                                href={toTelHref(num)}
+                                className="font-bold text-techla-600 dark:text-cyan-400 hover:underline"
+                              >
+                                {num}
+                              </a>
+                              {idx < arr.length - 1 && (
+                                <span className="text-slate-400 text-xs">/</span>
+                              )}
+                            </React.Fragment>
+                          ))}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -990,12 +1000,21 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                     </span>
                     <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
                       <strong className="text-slate-900 dark:text-white block">Sales &amp; Warranty Support Hotline</strong>
-                      <a
-                        href={`tel:${String(storeSettings.hotlinePhone || '').replace(/\s+/g, '')}`}
-                        className="font-extrabold text-techla-600 dark:text-cyan-400 hover:underline"
-                      >
-                        {storeSettings.hotlinePhone}
-                      </a>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        {parsePhoneNumbers(storeSettings.hotlinePhone).map((num, idx, arr) => (
+                          <React.Fragment key={idx}>
+                            <a
+                              href={toTelHref(num)}
+                              className="font-extrabold text-techla-600 dark:text-cyan-400 hover:underline"
+                            >
+                              {num}
+                            </a>
+                            {idx < arr.length - 1 && (
+                              <span className="text-slate-400 text-xs">/</span>
+                            )}
+                          </React.Fragment>
+                        ))}
+                      </div>
                     </div>
                   </div>
                 </div>
