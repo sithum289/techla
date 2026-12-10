@@ -99,6 +99,8 @@ export default function LivePartsMarquee() {
   }, []);
 
   const marqueeList = products.concat(products);
+  // Keep a calm, constant, easy-to-read scrolling speed regardless of how many products exist (~4.5s per card)
+  const marqueeDurationSec = Math.max(45, Math.round(products.length * 4.5));
 
   return (
     <>
@@ -123,7 +125,10 @@ export default function LivePartsMarquee() {
 
           {/* Marquee Track with Bigger Cards & Hover Pause */}
           <div className="flex overflow-hidden whitespace-nowrap group">
-            <div className="flex animate-marquee gap-4 py-1 items-center group-hover:[animation-play-state:paused]">
+            <div
+              className="flex animate-marquee gap-4 py-1 items-center group-hover:[animation-play-state:paused]"
+              style={{ animationDuration: `${marqueeDurationSec}s` }}
+            >
               {marqueeList.map((item, idx) => {
                 const discountPct = item.discount || (item.originalPrice && item.originalPrice > item.price
                   ? Math.round(((item.originalPrice - item.price) / item.originalPrice) * 100)
