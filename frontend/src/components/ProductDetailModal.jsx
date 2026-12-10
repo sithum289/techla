@@ -19,6 +19,9 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
   const [isDirectCheckoutOpen, setIsDirectCheckoutOpen] = useState(false);
   const [isQuotationOpen, setIsQuotationOpen] = useState(false);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
+  const [openMobileSection, setOpenMobileSection] = useState(null);
+  const toggleMobileSection = (key) =>
+    setOpenMobileSection((prev) => (prev === key ? null : key));
   const [whatsappNum, setWhatsappNum] = useState('94771234567');
   const [storeSettings, setStoreSettings] = useState({
     hotlinePhone: '+94 77 123 4567',
@@ -57,6 +60,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
     setSelectedImg(0);
     setSelectedVariantIdx(initialVariantIdx || 0);
     setQuantity(1);
+    setOpenMobileSection(null);
     scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'instant' });
   }, [initialProduct?.id, initialVariantIdx]);
 
@@ -110,6 +114,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
     setSelectedImg(0);
     setSelectedVariantIdx(0);
     setQuantity(1);
+    setOpenMobileSection(null);
     scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -604,8 +609,269 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
 
             </div>
 
-            {/* WIDE 50/50 ROW: Payment Options + Delivery & Warranty Details (Large & Easy to Read on Mobile & Desktop) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6">
+            {/* ==================== MOBILE TUDO.LK STYLE COLLAPSIBLE DROPDOWNS (< 640px) ==================== */}
+            <div className="sm:hidden space-y-2.5">
+              {/* 1. Product Information */}
+              <div className="rounded-2xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => toggleMobileSection('info')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left"
+                >
+                  <span className="font-heading font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2.5">
+                    <i className="fa-solid fa-microchip text-slate-500 dark:text-cyan-400 w-4 text-center" />
+                    <span>Product Information</span>
+                  </span>
+                  <i
+                    className={`fa-solid fa-chevron-down text-xs text-slate-400 transition-transform duration-200 ${
+                      openMobileSection === 'info' ? 'rotate-180 text-techla-600' : ''
+                    }`}
+                  />
+                </button>
+                {openMobileSection === 'info' && (
+                  <div className="px-4 pb-4 pt-1 border-t border-slate-100 dark:border-white/10 space-y-2 text-xs">
+                    <div className="flex justify-between py-1 border-b border-slate-100 dark:border-white/5">
+                      <span className="text-slate-500">Category</span>
+                      <span className="font-bold text-slate-900 dark:text-white">{category}</span>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-slate-100 dark:border-white/5">
+                      <span className="text-slate-500">Brand</span>
+                      <span className="font-bold text-slate-900 dark:text-white">{brand}</span>
+                    </div>
+                    <div className="flex justify-between py-1 border-b border-slate-100 dark:border-white/5">
+                      <span className="text-slate-500">Warranty</span>
+                      <span className="font-bold text-emerald-600 dark:text-emerald-400 text-right">
+                        {product.condition || 'Official Warranty Included'}
+                      </span>
+                    </div>
+                    {product.specs?.processor && (
+                      <div className="flex justify-between py-1 border-b border-slate-100 dark:border-white/5">
+                        <span className="text-slate-500">Processor</span>
+                        <span className="font-bold text-slate-900 dark:text-white text-right">{product.specs.processor}</span>
+                      </div>
+                    )}
+                    {product.specs?.ram && (
+                      <div className="flex justify-between py-1 border-b border-slate-100 dark:border-white/5">
+                        <span className="text-slate-500">Memory (RAM)</span>
+                        <span className="font-bold text-slate-900 dark:text-white">{product.specs.ram}</span>
+                      </div>
+                    )}
+                    {product.specs?.storage && (
+                      <div className="flex justify-between py-1 border-b border-slate-100 dark:border-white/5">
+                        <span className="text-slate-500">Storage</span>
+                        <span className="font-bold text-slate-900 dark:text-white text-right">{product.specs.storage}</span>
+                      </div>
+                    )}
+                    {product.specs?.graphics && (
+                      <div className="flex justify-between py-1 border-b border-slate-100 dark:border-white/5">
+                        <span className="text-slate-500">Graphics</span>
+                        <span className="font-bold text-slate-900 dark:text-white text-right">{product.specs.graphics}</span>
+                      </div>
+                    )}
+                    {product.specs?.casing && (
+                      <div className="flex justify-between py-1">
+                        <span className="text-slate-500">Casing</span>
+                        <span className="font-bold text-slate-900 dark:text-white text-right">{product.specs.casing}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* 2. Product Description */}
+              {product.description && (
+                <div className="rounded-2xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleMobileSection('description')}
+                    className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left"
+                  >
+                    <span className="font-heading font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2.5">
+                      <i className="fa-regular fa-clipboard text-slate-500 dark:text-cyan-400 w-4 text-center" />
+                      <span>Product Description</span>
+                    </span>
+                    <i
+                      className={`fa-solid fa-chevron-down text-xs text-slate-400 transition-transform duration-200 ${
+                        openMobileSection === 'description' ? 'rotate-180 text-techla-600' : ''
+                      }`}
+                    />
+                  </button>
+                  {openMobileSection === 'description' && (
+                    <div className="px-4 pb-4 pt-2 border-t border-slate-100 dark:border-white/10">
+                      <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line">
+                        {product.description}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* 3. Home Delivery */}
+              <div className="rounded-2xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => toggleMobileSection('delivery')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left"
+                >
+                  <span className="font-heading font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2.5">
+                    <i className="fa-solid fa-truck-fast text-slate-500 dark:text-emerald-400 w-4 text-center" />
+                    <span>Home Delivery</span>
+                  </span>
+                  <i
+                    className={`fa-solid fa-chevron-down text-xs text-slate-400 transition-transform duration-200 ${
+                      openMobileSection === 'delivery' ? 'rotate-180 text-techla-600' : ''
+                    }`}
+                  />
+                </button>
+                {openMobileSection === 'delivery' && (
+                  <div className="px-4 pb-4 pt-2.5 border-t border-slate-100 dark:border-white/10 space-y-3 text-xs">
+                    <div className="flex items-start gap-2.5">
+                      <i className="fa-solid fa-earth-asia text-techla-500 mt-0.5 w-4 text-center shrink-0" />
+                      <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                        <strong className="text-slate-900 dark:text-white block">Island-wide Courier Delivery</strong>
+                        Fast &amp; safe delivery within 1–3 working days across Sri Lanka (Bank Transfer / HelaPay / Koko).
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2.5">
+                      <i className="fa-solid fa-hand-holding-dollar text-amber-500 mt-0.5 w-4 text-center shrink-0" />
+                      <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                        <strong className="text-slate-900 dark:text-white block">Cash on Delivery (COD)</strong>
+                        {storeSettings.codAvailableArea}
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2.5">
+                      <i className="fa-solid fa-headset text-blue-500 mt-0.5 w-4 text-center shrink-0" />
+                      <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                        <strong className="text-slate-900 dark:text-white block">Hotline &amp; Warranty Support</strong>
+                        <a
+                          href={`tel:${String(storeSettings.hotlinePhone || '').replace(/\s+/g, '')}`}
+                          className="font-bold text-techla-600 dark:text-cyan-400 hover:underline"
+                        >
+                          {storeSettings.hotlinePhone}
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* 4. Payment & Installment Plans */}
+              <div className="rounded-2xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => toggleMobileSection('payment')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left"
+                >
+                  <span className="font-heading font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2.5">
+                    <i className="fa-regular fa-credit-card text-slate-500 dark:text-violet-400 w-4 text-center" />
+                    <span>Payment &amp; Installment Plans</span>
+                  </span>
+                  <i
+                    className={`fa-solid fa-chevron-down text-xs text-slate-400 transition-transform duration-200 ${
+                      openMobileSection === 'payment' ? 'rotate-180 text-techla-600' : ''
+                    }`}
+                  />
+                </button>
+                {openMobileSection === 'payment' && (
+                  <div className="px-4 pb-4 pt-2.5 border-t border-slate-100 dark:border-white/10 space-y-2.5 text-xs">
+                    {storeSettings.kokoEnabled && (
+                      <div className="p-3 rounded-xl bg-violet-50 dark:bg-violet-500/10 border border-violet-200/80 dark:border-violet-500/25 flex items-center gap-2.5">
+                        <span className="px-1.5 py-1 rounded bg-violet-600 text-white text-[9px] font-black shrink-0">KOKO</span>
+                        <div>
+                          <strong className="text-slate-900 dark:text-white block">Koko Pay (3 Monthly Installments)</strong>
+                          <span className="text-violet-700 dark:text-violet-300 font-bold">
+                            3 × LKR {Math.round(price / 3).toLocaleString()} (0% Interest)
+                          </span>
+                        </div>
+                      </div>
+                    )}
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/10 flex items-center gap-2.5">
+                      <i className="fa-solid fa-building-columns text-techla-500 text-sm w-5 text-center shrink-0" />
+                      <div>
+                        <strong className="text-slate-900 dark:text-white block">Bank Transfer / QR</strong>
+                        <span className="text-slate-500 dark:text-slate-400">{storeSettings.bankName}</span>
+                      </div>
+                    </div>
+                    {storeSettings.helaPayEnabled && (
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/10 flex items-center gap-2.5">
+                        <i className="fa-solid fa-qrcode text-amber-500 text-sm w-5 text-center shrink-0" />
+                        <div>
+                          <strong className="text-slate-900 dark:text-white block">HelaPay / LankaQR</strong>
+                          <span className="text-slate-500 dark:text-slate-400">Scan with any Sri Lankan Bank App</span>
+                        </div>
+                      </div>
+                    )}
+                    <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/10 flex items-center gap-2.5">
+                      <i className="fa-solid fa-money-bill-wave text-emerald-500 text-sm w-5 text-center shrink-0" />
+                      <div>
+                        <strong className="text-slate-900 dark:text-white block">Cash on Delivery</strong>
+                        <span className="text-amber-600 dark:text-amber-400 font-semibold">Matale Area Only</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* 5. Reviews */}
+              <div className="rounded-2xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => toggleMobileSection('reviews')}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left"
+                >
+                  <span className="font-heading font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2.5">
+                    <i className="fa-regular fa-star text-amber-500 w-4 text-center" />
+                    <span>Reviews ({reviewsData.totalCount})</span>
+                  </span>
+                  <i
+                    className={`fa-solid fa-chevron-down text-xs text-slate-400 transition-transform duration-200 ${
+                      openMobileSection === 'reviews' ? 'rotate-180 text-techla-600' : ''
+                    }`}
+                  />
+                </button>
+                {openMobileSection === 'reviews' && (
+                  <div className="px-4 pb-4 pt-2.5 border-t border-slate-100 dark:border-white/10 space-y-3 text-xs">
+                    {loadingReviews ? (
+                      <p className="text-slate-400">Loading verified reviews...</p>
+                    ) : reviewsData.reviews.length === 0 ? (
+                      <div className="space-y-1.5 text-slate-500 dark:text-slate-400">
+                        <p>No verified customer reviews yet for this product.</p>
+                        <Link
+                          to="/track-order"
+                          onClick={onClose}
+                          className="inline-flex items-center gap-1 font-bold text-techla-600 dark:text-cyan-400"
+                        >
+                          <span>Bought this? Leave verified feedback</span>
+                          <i className="fa-solid fa-arrow-right text-[10px]" />
+                        </Link>
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5">
+                        {reviewsData.reviews.map((rev) => (
+                          <div
+                            key={rev.id}
+                            className="p-3 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/10 space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-extrabold text-slate-900 dark:text-white">
+                                {rev.customerName}
+                              </span>
+                              <span className="text-amber-400 text-[11px]">
+                                {'★'.repeat(Number(rev.rating || 5))}
+                              </span>
+                            </div>
+                            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{rev.comment}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* WIDE 50/50 ROW (DESKTOP & TABLET): Payment Options + Delivery & Warranty Details */}
+            <div className="hidden sm:grid grid-cols-1 md:grid-cols-2 gap-5 lg:gap-6">
               {/* 1. Payment Options Upfront Card */}
               <div className="p-5 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-100 dark:border-white/10 pb-3">
@@ -736,8 +1002,8 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
               </div>
             </div>
 
-            {/* Bottom Full-Width Details Cards Container */}
-            <div className="bg-white dark:bg-[#071126] rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-white/10 shadow-sm p-5 sm:p-7 lg:p-8 space-y-6">
+            {/* Bottom Full-Width Details Cards Container (Desktop & Tablet — Mobile uses Tudo.lk Dropdowns above!) */}
+            <div className="hidden sm:block bg-white dark:bg-[#071126] rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-white/10 shadow-sm p-5 sm:p-7 lg:p-8 space-y-6">
 
             {/* Structured Hardware Specifications Chips (When Present) */}
             {product.specs && (product.specs.processor || product.specs.ram || product.specs.storage || product.specs.graphics) && (
@@ -973,46 +1239,6 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
               </div>
             )}
           </div>
-        </div>
-
-        {/* TUDO.LK STYLE STICKY MOBILE BOTTOM BUY BAR (Always reachable with one thumb while scrolling!) */}
-        <div className="sm:hidden shrink-0 w-full bg-white/95 dark:bg-[#071126]/95 backdrop-blur-md border-t border-slate-200 dark:border-white/10 px-3 py-2.5 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] flex items-center gap-2 z-20">
-          <div className="min-w-0 pr-1">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 block leading-none">
-              Total ({safeQty})
-            </span>
-            <span className="font-tech text-sm font-black text-techla-600 dark:text-cyan-400 whitespace-nowrap block">
-              LKR {(price * safeQty).toLocaleString()}
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleAddToCart}
-            disabled={product.inStock === false}
-            className={`px-3.5 py-2.5 rounded-xl text-white font-extrabold text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 transition-all active:scale-95 ${
-              product.inStock === false
-                ? 'bg-slate-400 cursor-not-allowed opacity-60'
-                : 'bg-techla-600 hover:bg-techla-700 shadow-md shadow-techla-500/20'
-            }`}
-          >
-            <i className="fa-solid fa-cart-plus text-xs" />
-            <span>Cart</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleDirectBuyNow}
-            disabled={product.inStock === false}
-            className={`flex-1 py-2.5 px-3 rounded-xl text-white font-black text-[11px] uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-lg transition-all active:scale-95 ${
-              product.inStock === false
-                ? 'bg-slate-400 cursor-not-allowed opacity-60'
-                : 'bg-gradient-to-r from-emerald-600 to-teal-600 shadow-emerald-500/25'
-            }`}
-          >
-            <i className="fa-solid fa-bolt text-amber-300 text-xs" />
-            <span>{product.inStock === false ? 'Sold Out' : 'Buy Now'}</span>
-          </button>
         </div>
       </div>
 
