@@ -12,6 +12,13 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
   const { addToCart } = useCart();
   const scrollContainerRef = useRef(null);
   const galleryTouchStartX = useRef(null);
+  const pushedHistoryRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  const subModalStateRef = useRef({
+    isZoomOpen: false,
+    isQuotationOpen: false,
+    isDirectCheckoutOpen: false,
+  });
   const [product, setProduct] = useState(initialProduct);
   const [allProducts, setAllProducts] = useState(() => getCachedProducts() || []);
   const [selectedImg, setSelectedImg] = useState(0);
@@ -143,6 +150,83 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
     };
   }, [product?.id]);
 
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    subModalStateRef.current = {
+      isZoomOpen,
+      isQuotationOpen,
+      isDirectCheckoutOpen,
+    };
+  }, [isZoomOpen, isQuotationOpen, isDirectCheckoutOpen]);
+
+  // Support Android/iOS hardware Back button & browser Back gesture:
+  // Pressing phone Back closes any open sub-modal or the product view and returns cleanly to the catalog!
+  useEffect(() => {
+    if (!window.history.state?.techlaProductModal) {
+      window.history.pushState(
+        { ...(window.history.state || {}), techlaProductModal: true },
+        '',
+        window.location.href
+      );
+    }
+    pushedHistoryRef.current = true;
+
+    const handlePopState = () => {
+      const {
+        isZoomOpen: zoom,
+        isQuotationOpen: quote,
+        isDirectCheckoutOpen: checkout,
+      } = subModalStateRef.current;
+
+      if (zoom) {
+        setIsZoomOpen(false);
+        window.history.pushState(
+          { ...(window.history.state || {}), techlaProductModal: true },
+          '',
+          window.location.href
+        );
+        return;
+      }
+      if (quote) {
+        setIsQuotationOpen(false);
+        window.history.pushState(
+          { ...(window.history.state || {}), techlaProductModal: true },
+          '',
+          window.location.href
+        );
+        return;
+      }
+      if (checkout) {
+        setIsDirectCheckoutOpen(false);
+        window.history.pushState(
+          { ...(window.history.state || {}), techlaProductModal: true },
+          '',
+          window.location.href
+        );
+        return;
+      }
+
+      pushedHistoryRef.current = false;
+      onCloseRef.current?.();
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, []);
+
+  const handleClose = () => {
+    if (pushedHistoryRef.current && window.history.state?.techlaProductModal) {
+      window.history.back();
+    } else {
+      onClose();
+    }
+  };
+
   // Close on Escape key and lock body scroll
   useEffect(() => {
     document.body.style.overflow = 'hidden';
@@ -155,7 +239,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
         } else if (isDirectCheckoutOpen) {
           setIsDirectCheckoutOpen(false);
         } else {
-          onClose();
+          handleClose();
         }
       }
     };
@@ -228,7 +312,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
       },
       false
     );
-    onClose();
+    handleClose();
   };
 
   // Place Order / Buy Now (Bypasses Cart, opens Direct Checkout immediately)
@@ -266,7 +350,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
             <div className="flex items-center gap-2 sm:gap-3 min-w-0">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
                 className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-techla-600 hover:text-white text-slate-700 dark:text-slate-200 text-xs font-extrabold flex items-center gap-1.5 transition-all active:scale-95 shrink-0 cursor-pointer"
               >
                 <i className="fa-solid fa-arrow-left text-xs" />
@@ -287,7 +371,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
             {/* Prominent Close Button */}
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               className="px-3.5 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/20 text-xs font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 active:scale-95"
               aria-label="Close product details"
             >
@@ -1275,7 +1359,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
         }}
         onClose={() => {
           setIsDirectCheckoutOpen(false);
-          onClose();
+          handleClose();
         }}
       />
 
