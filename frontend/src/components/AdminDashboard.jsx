@@ -394,7 +394,7 @@ export default function AdminDashboard() {
     setCompressingBanner(true);
     setBannerMsg({ type: '', text: '' });
     try {
-      const optimized = await compressAndOptimizeImage(file, 1920, 700, 0.86);
+      const optimized = await compressAndOptimizeImage(file, 1920, 700, 0.82, 140);
       setNewBannerImage(optimized.dataUrl);
       setBannerMsg({
         type: 'success',
@@ -415,7 +415,7 @@ export default function AdminDashboard() {
     setCompressingMobileBanner(true);
     setBannerMsg({ type: '', text: '' });
     try {
-      const optimized = await compressAndOptimizeImage(file, 960, 600, 0.85);
+      const optimized = await compressAndOptimizeImage(file, 960, 600, 0.8, 85);
       setNewBannerMobileImage(optimized.dataUrl);
       setBannerMsg({
         type: 'success',
@@ -1548,7 +1548,7 @@ export default function AdminDashboard() {
                           if (!file) return;
                           setCompressingImage(true);
                           try {
-                            const result = await compressAndOptimizeImage(file);
+                            const result = await compressAndOptimizeImage(file, 850, 850, 0.78, 65);
                             setFormData((prev) => ({
                               ...prev,
                               image: result.dataUrl,
@@ -1558,6 +1558,7 @@ export default function AdminDashboard() {
                             alert('Failed to compress image: ' + err.message);
                           } finally {
                             setCompressingImage(false);
+                            e.target.value = '';
                           }
                         }}
                       />
@@ -1632,10 +1633,13 @@ export default function AdminDashboard() {
                           setCompressingGallery(true);
                           try {
                             const newCompressedList = [];
+                            let lastResult = null;
                             for (const file of files) {
-                              const result = await compressAndOptimizeImage(file);
+                              const result = await compressAndOptimizeImage(file, 850, 850, 0.76, 60);
                               newCompressedList.push(result.dataUrl);
+                              lastResult = result;
                             }
+                            if (lastResult) setImageCompressionInfo(lastResult);
                             setFormData((prev) => {
                               const existing = Array.isArray(prev.images) ? prev.images : [];
                               const updated = [...existing, ...newCompressedList];
@@ -1922,7 +1926,7 @@ export default function AdminDashboard() {
                                   try {
                                     const compressed = [];
                                     for (const f of files) {
-                                      const res = await compressAndOptimizeImage(f);
+                                      const res = await compressAndOptimizeImage(f, 850, 850, 0.76, 60);
                                       compressed.push(res.dataUrl);
                                     }
                                     setFormData((prev) => {
@@ -1982,13 +1986,20 @@ export default function AdminDashboard() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider mb-1">Description</label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                      Product Description &amp; Specifications
+                    </label>
+                    <span className="text-[11px] text-slate-400">
+                      Tip: Press Enter for new lines / bullet points (drag corner to resize)
+                    </span>
+                  </div>
                   <textarea
-                    rows={2}
+                    rows={7}
                     value={formData.description}
                     onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    placeholder="Capacity 240L, No Frost, Inverter Technology..."
-                    className="w-full px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs"
+                    placeholder={"Write full product specifications, included items, and warranty details...\n- Processor / Model specs\n- Included accessories\n- Warranty coverage"}
+                    className="w-full min-h-[160px] resize-y px-4 py-3 rounded-xl bg-white dark:bg-white/5 border border-slate-300 dark:border-white/15 text-sm leading-relaxed text-slate-900 dark:text-white placeholder:text-slate-400"
                   />
                 </div>
 

@@ -1,9 +1,16 @@
 /**
- * Client-Side Image Optimizer & WebP Converter
- * Automatically resizes image to max 1200x1200px and compresses to WebP quality 0.8
- * Shrinks 5MB-10MB phone camera photos down to 40KB - 90KB before uploading!
+ * Client-Side Adaptive Image Optimizer & WebP Text Converter
+ * Automatically resizes and adaptively compresses images into lightweight WebP
+ * Data-URL text (`data:image/webp;base64,...`) under a strict KB cap so
+ * database storage stays tiny even with thousands of products!
  */
-export async function compressAndOptimizeImage(file, maxWidth = 1000, maxHeight = 1000, quality = 0.82) {
+export async function compressAndOptimizeImage(
+  file,
+  maxWidth = 850,
+  maxHeight = 850,
+  quality = 0.78,
+  targetMaxKB = 65
+) {
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith('image/')) {
       return reject(new Error('Selected file is not an image'));
@@ -21,41 +28,54 @@ export async function compressAndOptimizeImage(file, maxWidth = 1000, maxHeight 
         let height = img.height;
 
         // Calculate aspect-ratio preserved dimensions
-        if (width > height) {
-          if (width > maxWidth) {
-            height = Math.round((height * maxWidth) / width);
-            width = maxWidth;
-          }
-        } else {
-          if (height > maxHeight) {
-            width = Math.round((width * maxHeight) / height);
-            height = maxHeight;
-          }
+        if (width > maxWidth || height > maxHeight) {
+          const ratio = Math.min(maxWidth / width, maxHeight / height);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
         }
 
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
+        const encodeAt = (w, h, q) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, w, h);
+          return canvas.toDataURL('image/webp', q);
+        };
 
-        const ctx = canvas.getContext('2d');
-        // Clean high quality smoothing
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, 0, 0, width, height);
+        let currentQuality = quality;
+        let compressedBase64 = encodeAt(width, height, currentQuality);
 
-        // Convert to next-gen WebP format (or JPEG fallback)
-        const mimeType = 'image/webp';
-        const compressedBase64 = canvas.toDataURL(mimeType, quality);
+        // Adaptive quality step-down to keep saved WebP text under targetMaxKB
+        while (
+          compressedBase64.length / 1024 > targetMaxKB &&
+          currentQuality > 0.42
+        ) {
+          currentQuality = Math.max(0.42, Number((currentQuality - 0.08).toFixed(2)));
+          compressedBase64 = encodeAt(width, height, currentQuality);
+        }
 
-        // Calculate original vs compressed size
+        // If still over target cap (very complex/detailed image), scale down once more
+        if (compressedBase64.length / 1024 > targetMaxKB && width > 480 && height > 320) {
+          width = Math.round(width * 0.8);
+          height = Math.round(height * 0.8);
+          compressedBase64 = encodeAt(width, height, Math.max(0.55, currentQuality));
+        }
+
         const originalSizeKB = (file.size / 1024).toFixed(1);
-        const compressedSizeKB = (compressedBase64.length * (3 / 4) / 1024).toFixed(1);
+        const compressedSizeKB = (compressedBase64.length / 1024).toFixed(1);
+        const rawSavings = Math.round(
+          ((file.size - compressedBase64.length) / Math.max(1, file.size)) * 100
+        );
 
         resolve({
           dataUrl: compressedBase64,
           originalSizeKB,
           compressedSizeKB,
-          savings: Math.round(((file.size - compressedBase64.length * 0.75) / file.size) * 100),
+          savings: Math.max(0, rawSavings),
+          format: compressedBase64.startsWith('data:image/webp') ? 'WebP' : 'Compressed',
           width,
           height,
         });

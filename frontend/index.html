@@ -53,14 +53,14 @@
       "logo": "https://techla.lk/logo.png",
       "image": "https://techla.lk/logo.png",
       "description": "TECHLA (Pvt) Ltd - Sri Lanka's leading online store for Refrigerators, Washing Machines, Air Conditioners, Smart TVs, Smartphones, Laptops, and PC Parts with authorized agent barcode warranty.",
-      "telephone": "+94771234567",
-      "email": "info@techla.lk",
+      "telephone": "+94756404100",
+      "email": "support@techla.lk",
       "address": {
         "@type": "PostalAddress",
-        "streetAddress": "Galle Road, Colombo 03",
-        "addressLocality": "Colombo",
-        "addressRegion": "Western Province",
-        "postalCode": "00300",
+        "streetAddress": "No. 13/6, Nugapitiya",
+        "addressLocality": "Matale",
+        "addressRegion": "Central Province",
+        "postalCode": "21000",
         "addressCountry": "LK"
       },
       "geo": {
@@ -101,8 +101,22 @@
 
     <!-- Google Identity Services for One-Click Google Sign-In -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+    <!-- Prevent dark/light flash: default to light mode unless user explicitly toggled dark -->
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('techla-theme-pref') === 'dark') {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.classList.add('light');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-[#050813] text-slate-100 font-sans selection:bg-[#0072ff] selection:text-white overflow-x-hidden">
+  <body class="bg-slate-50 dark:bg-[#050813] text-slate-900 dark:text-slate-100 font-sans selection:bg-[#0072ff] selection:text-white overflow-x-hidden">
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
