@@ -10,6 +10,7 @@ import {
   fetchCategoriesCached,
   fetchSettingsCached,
 } from '../utils/storeCache';
+import { parsePhoneNumbers, toTelHref } from '../utils/phoneHelpers';
 
 export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }) {
   const navigate = useNavigate();
@@ -91,18 +92,35 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
               <i className="fa-solid fa-building-circle-check" /> Showroom Pickup Available
             </span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3 flex-wrap justify-end">
             {isAdmin && (
               <Link
                 to="/admin"
-                className="bg-amber-400 text-slate-950 px-2 py-0.5 rounded text-[10px] font-black tracking-wider uppercase flex items-center gap-1 shadow animate-pulse"
+                className="bg-amber-400 text-slate-950 px-2 py-0.5 rounded text-[10px] font-black tracking-wider uppercase flex items-center gap-1 shadow animate-pulse shrink-0"
               >
                 <i className="fa-solid fa-gauge" /> Admin Dashboard
               </Link>
             )}
-            <a href={`https://wa.me/${whatsappNum}`} target="_blank" rel="noreferrer" className="hover:text-cyan-200 font-bold flex items-center gap-1.5 text-white">
-              <i className="fa-brands fa-whatsapp text-emerald-300 text-sm" /> Sales & Sourcing: {hotline}
-            </a>
+            <div className="font-bold flex items-center gap-1.5 flex-wrap text-white">
+              <a
+                href={`https://wa.me/${whatsappNum}`}
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-cyan-200 flex items-center gap-1.5"
+                title="Chat on WhatsApp"
+              >
+                <i className="fa-brands fa-whatsapp text-emerald-300 text-sm" />
+                <span>Sales &amp; Sourcing:</span>
+              </a>
+              {parsePhoneNumbers(hotline).map((num, idx, arr) => (
+                <React.Fragment key={idx}>
+                  <a href={toTelHref(num)} className="hover:text-cyan-200 whitespace-nowrap">
+                    {num}
+                  </a>
+                  {idx < arr.length - 1 && <span className="opacity-50">/</span>}
+                </React.Fragment>
+              ))}
+            </div>
           </div>
         </div>
       </div>

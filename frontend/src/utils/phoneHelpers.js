@@ -11,11 +11,15 @@ export function parsePhoneNumbers(raw) {
     .filter(Boolean);
 }
 
-export function joinPhoneNumbers(primary, secondary) {
-  return [primary, secondary]
+export function joinPhoneList(list) {
+  return (Array.isArray(list) ? list : [])
     .map((s) => String(s || '').trim())
     .filter(Boolean)
     .join(' / ');
+}
+
+export function joinPhoneNumbers(primary, secondary) {
+  return joinPhoneList([primary, secondary]);
 }
 
 export function toTelHref(phone) {

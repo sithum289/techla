@@ -8,7 +8,7 @@ import { isPositiveNumber, isNonNegativeInt, isValidPassword } from '../utils/va
 import { invalidateClientCache } from '../utils/storeCache';
 import QuotationModal from './QuotationModal';
 import { compressAndOptimizeImage } from '../utils/imageOptimizer';
-import { parsePhoneNumbers, joinPhoneNumbers } from '../utils/phoneHelpers';
+import { parsePhoneNumbers, joinPhoneList } from '../utils/phoneHelpers';
 
 export default function AdminDashboard() {
   const { user, token, isAdmin, loading: authLoading } = useAuth();
@@ -107,10 +107,8 @@ export default function AdminDashboard() {
   });
   const [settingsMsg, setSettingsMsg] = useState('');
   const [settingsLoading, setSettingsLoading] = useState(false);
-  const [hotline1, setHotline1] = useState('+94 77 123 4567');
-  const [hotline2, setHotline2] = useState('');
-  const [paymentHotline1, setPaymentHotline1] = useState('+94 77 123 4567');
-  const [paymentHotline2, setPaymentHotline2] = useState('');
+  const [hotlineList, setHotlineList] = useState(['+94 77 123 4567']);
+  const [paymentHotlineList, setPaymentHotlineList] = useState(['+94 77 123 4567']);
 
   // Change Password State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -659,11 +657,9 @@ export default function AdminDashboard() {
         if (data) {
           setSiteSettings(data);
           const hotlines = parsePhoneNumbers(data.hotlinePhone);
-          setHotline1(hotlines[0] || '');
-          setHotline2(hotlines[1] || '');
+          setHotlineList(hotlines.length > 0 ? hotlines : ['']);
           const payHotlines = parsePhoneNumbers(data.paymentHotline);
-          setPaymentHotline1(payHotlines[0] || '');
-          setPaymentHotline2(payHotlines[1] || '');
+          setPaymentHotlineList(payHotlines.length > 0 ? payHotlines : ['']);
         }
       }
     } catch (err) {
@@ -881,10 +877,12 @@ export default function AdminDashboard() {
     setSettingsLoading(true);
     setSettingsMsg('');
     try {
+      const joinedHotlines = joinPhoneList(hotlineList);
+      const joinedPaymentHotlines = joinPhoneList(paymentHotlineList);
       const payload = {
         ...siteSettings,
-        hotlinePhone: joinPhoneNumbers(hotline1, hotline2) || siteSettings.hotlinePhone,
-        paymentHotline: joinPhoneNumbers(paymentHotline1, paymentHotline2) || siteSettings.paymentHotline,
+        hotlinePhone: joinedHotlines || siteSettings.hotlinePhone,
+        paymentHotline: joinedPaymentHotlines || siteSettings.paymentHotline,
       };
       const res = await fetch(`${API_BASE_URL}/settings`, {
         method: 'PUT',
@@ -3029,54 +3027,71 @@ export default function AdminDashboard() {
               )}
 
               <div className="space-y-3 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                      Hotline Phone 1 (Primary)
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block font-bold uppercase tracking-wider text-slate-400">
+                      Hotline Phone Numbers (Display on Website)
                     </label>
-                    <input
-                      type="text"
-                      value={hotline1}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setHotline1(val);
-                        setSiteSettings((prev) => ({
-                          ...prev,
-                          hotlinePhone: joinPhoneNumbers(val, hotline2),
-                        }));
-                      }}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
-                      placeholder="+94 75 640 4100"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setHotlineList((prev) => [...prev, ''])}
+                      className="px-2.5 py-1 rounded-lg bg-techla-500/10 hover:bg-techla-500/20 text-techla-600 dark:text-cyan-400 font-bold text-[11px] flex items-center gap-1 transition-colors"
+                    >
+                      <i className="fa-solid fa-plus text-[10px]" />
+                      <span>Add Number</span>
+                    </button>
                   </div>
-                  <div>
-                    <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                      Hotline Phone 2 (Optional)
-                    </label>
-                    <input
-                      type="text"
-                      value={hotline2}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setHotline2(val);
-                        setSiteSettings((prev) => ({
-                          ...prev,
-                          hotlinePhone: joinPhoneNumbers(hotline1, val),
-                        }));
-                      }}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
-                      placeholder="+94 77 123 4567"
-                    />
+
+                  <div className="space-y-2">
+                    {hotlineList.map((num, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <span className="w-7 h-9 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-[11px] font-black text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0">
+                          #{idx + 1}
+                        </span>
+                        <input
+                          type="text"
+                          value={num}
+                          onChange={(e) => {
+                            const next = hotlineList.map((item, i) => (i === idx ? e.target.value : item));
+                            setHotlineList(next);
+                            setSiteSettings((prev) => ({
+                              ...prev,
+                              hotlinePhone: joinPhoneList(next),
+                            }));
+                          }}
+                          className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+                          placeholder={idx === 0 ? '+94 75 640 4100' : '+94 77 123 4567'}
+                        />
+                        {hotlineList.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = hotlineList.filter((_, i) => i !== idx);
+                              setHotlineList(next);
+                              setSiteSettings((prev) => ({
+                                ...prev,
+                                hotlinePhone: joinPhoneList(next),
+                              }));
+                            }}
+                            title="Remove number"
+                            className="w-9 h-9 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 flex items-center justify-center shrink-0 transition-colors"
+                          >
+                            <i className="fa-solid fa-trash-can text-xs" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
                   </div>
+
+                  {joinPhoneList(hotlineList) && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Displayed on site as:{' '}
+                      <span className="font-bold text-slate-700 dark:text-slate-200">
+                        {joinPhoneList(hotlineList)}
+                      </span>
+                    </p>
+                  )}
                 </div>
-                {(hotline1.trim() || hotline2.trim()) && (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 -mt-1">
-                    Displayed on site as:{' '}
-                    <span className="font-bold text-slate-700 dark:text-slate-200">
-                      {joinPhoneNumbers(hotline1, hotline2)}
-                    </span>
-                  </p>
-                )}
 
                 <div>
                   <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
@@ -3234,44 +3249,59 @@ export default function AdminDashboard() {
                     />
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-400 mb-1">
-                        Payment Hotline 1 (Primary)
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                        Payment Support Hotlines (Checkout Call Now)
                       </label>
-                      <input
-                        type="text"
-                        value={paymentHotline1}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setPaymentHotline1(val);
-                          setSiteSettings((prev) => ({
-                            ...prev,
-                            paymentHotline: joinPhoneNumbers(val, paymentHotline2),
-                          }));
-                        }}
-                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-xs font-semibold"
-                        placeholder="+94 75 640 4100"
-                      />
+                      <button
+                        type="button"
+                        onClick={() => setPaymentHotlineList((prev) => [...prev, ''])}
+                        className="px-2 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-800 dark:text-amber-300 font-bold text-[10px] flex items-center gap-1 transition-colors"
+                      >
+                        <i className="fa-solid fa-plus text-[9px]" />
+                        <span>Add Number</span>
+                      </button>
                     </div>
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-400 mb-1">
-                        Payment Hotline 2 (Optional)
-                      </label>
-                      <input
-                        type="text"
-                        value={paymentHotline2}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setPaymentHotline2(val);
-                          setSiteSettings((prev) => ({
-                            ...prev,
-                            paymentHotline: joinPhoneNumbers(paymentHotline1, val),
-                          }));
-                        }}
-                        className="w-full px-3 py-2 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-xs font-semibold"
-                        placeholder="+94 77 123 4567"
-                      />
+                    <div className="space-y-2">
+                      {paymentHotlineList.map((num, idx) => (
+                        <div key={idx} className="flex items-center gap-2">
+                          <span className="w-6 h-8 rounded-lg bg-white/80 dark:bg-white/10 border border-amber-500/30 text-[10px] font-black text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                            #{idx + 1}
+                          </span>
+                          <input
+                            type="text"
+                            value={num}
+                            onChange={(e) => {
+                              const next = paymentHotlineList.map((item, i) => (i === idx ? e.target.value : item));
+                              setPaymentHotlineList(next);
+                              setSiteSettings((prev) => ({
+                                ...prev,
+                                paymentHotline: joinPhoneList(next),
+                              }));
+                            }}
+                            className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-xs font-semibold"
+                            placeholder={idx === 0 ? '+94 75 640 4100' : '+94 77 123 4567'}
+                          />
+                          {paymentHotlineList.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = paymentHotlineList.filter((_, i) => i !== idx);
+                                setPaymentHotlineList(next);
+                                setSiteSettings((prev) => ({
+                                  ...prev,
+                                  paymentHotline: joinPhoneList(next),
+                                }));
+                              }}
+                              title="Remove number"
+                              className="w-8 h-8 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 flex items-center justify-center shrink-0 transition-colors"
+                            >
+                              <i className="fa-solid fa-trash-can text-[11px]" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </div>
