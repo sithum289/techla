@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { API_BASE_URL } from '../constants/api';
 import { renderTechlaPromoPoster } from '../utils/posterGenerator';
+import { DEFAULT_STORE_CARDS, productBelongsToCard } from '../constants/storeCards';
 
 function PosterPreviewCard({ post, onUpdatePosterFields }) {
   const [aspect, setAspect] = useState('square'); // 'square' | 'vertical'
@@ -120,7 +121,7 @@ function PosterPreviewCard({ post, onUpdatePosterFields }) {
   );
 }
 
-export default function AdminMarketingHub({ token, products = [] }) {
+export default function AdminMarketingHub({ token, products = [], storeCards = DEFAULT_STORE_CARDS }) {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
@@ -130,6 +131,7 @@ export default function AdminMarketingHub({ token, products = [] }) {
 
   // Generator controls
   const [selectedProductId, setSelectedProductId] = useState('');
+  const [mainCategoryFilter, setMainCategoryFilter] = useState('ALL');
   const [productCategoryFilter, setProductCategoryFilter] = useState('ALL');
   const [productSearchQuery, setProductSearchQuery] = useState('');
   const [language, setLanguage] = useState('english');
@@ -168,16 +170,37 @@ export default function AdminMarketingHub({ token, products = [] }) {
   const [savingConfig, setSavingConfig] = useState(false);
 
   const inStockProducts = products.filter((p) => p && p.inStock !== false);
+  const activeCards =
+    Array.isArray(storeCards) && storeCards.length > 0 ? storeCards : DEFAULT_STORE_CARDS;
+  const selectedMainCard =
+    mainCategoryFilter === 'ALL'
+      ? null
+      : activeCards.find((c) => c.key === mainCategoryFilter) || null;
 
-  const categoryCounts = inStockProducts.reduce((acc, p) => {
+  // Products belonging to selected main category (Smart Devices / Smart Accessories / Home Appliances)
+  const productsInMainCategory = selectedMainCard
+    ? inStockProducts.filter((p) => productBelongsToCard(p, selectedMainCard))
+    : inStockProducts;
+
+  const categoryCounts = productsInMainCategory.reduce((acc, p) => {
     const cat = String(p.category || 'Other').trim();
     acc[cat] = (acc[cat] || 0) + 1;
     return acc;
   }, {});
-  const productCategories = Object.keys(categoryCounts).sort((a, b) => a.localeCompare(b));
 
-  const filteredInStockProducts = inStockProducts.filter((p) => {
-    if (productCategoryFilter !== 'ALL' && String(p.category || 'Other').trim() !== productCategoryFilter) {
+  // Show ALL subcategories defined in storeCards (even if 0 products yet) + any custom categories present in products
+  const configuredSubs = selectedMainCard
+    ? selectedMainCard.subcategories || []
+    : activeCards.flatMap((c) => c.subcategories || []);
+  const productCategories = Array.from(
+    new Set([...configuredSubs, ...Object.keys(categoryCounts)])
+  );
+
+  const filteredInStockProducts = productsInMainCategory.filter((p) => {
+    if (
+      productCategoryFilter !== 'ALL' &&
+      String(p.category || 'Other').trim().toLowerCase() !== productCategoryFilter.toLowerCase()
+    ) {
       return false;
     }
     const q = productSearchQuery.trim().toLowerCase();
@@ -735,11 +758,37 @@ export default function AdminMarketingHub({ token, products = [] }) {
           </div>
         </div>
 
-        {/* Quick Category Filter & Product Search Row */}
+        {/* Quick 2-Level Category Filter (Main Category → Subcategory) & Instant Product Search */}
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+          <div className="md:col-span-3">
+            <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+              1. Main Category
+            </label>
+            <select
+              value={mainCategoryFilter}
+              onChange={(e) => {
+                setMainCategoryFilter(e.target.value);
+                setProductCategoryFilter('ALL');
+              }}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 font-semibold text-slate-900 dark:text-white"
+            >
+              <option value="ALL" className="bg-white dark:bg-[#071126]">
+                All Main Categories ({inStockProducts.length})
+              </option>
+              {activeCards.map((card) => {
+                const count = inStockProducts.filter((p) => productBelongsToCard(p, card)).length;
+                return (
+                  <option key={card.key} value={card.key} className="bg-white dark:bg-[#071126]">
+                    {card.name} ({count})
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
           <div className="md:col-span-4">
             <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-              1. Filter by Category
+              2. Subcategory
             </label>
             <select
               value={productCategoryFilter}
@@ -747,19 +796,21 @@ export default function AdminMarketingHub({ token, products = [] }) {
               className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 font-semibold text-slate-900 dark:text-white"
             >
               <option value="ALL" className="bg-white dark:bg-[#071126]">
-                All Categories ({inStockProducts.length})
+                {selectedMainCard
+                  ? `All ${selectedMainCard.name} (${productsInMainCategory.length})`
+                  : `All Subcategories (${productsInMainCategory.length})`}
               </option>
               {productCategories.map((cat) => (
                 <option key={cat} value={cat} className="bg-white dark:bg-[#071126]">
-                  {cat} ({categoryCounts[cat]})
+                  {cat} ({categoryCounts[cat] || 0})
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="md:col-span-8">
+          <div className="md:col-span-5">
             <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-              2. Quick Search Product (Name, Specs, Code or Price)
+              3. Quick Search Product (Name, Specs, Code or Price)
             </label>
             <div className="relative">
               <i className="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none" />
@@ -789,7 +840,7 @@ export default function AdminMarketingHub({ token, products = [] }) {
           <div className="md:col-span-5">
             <div className="flex items-center justify-between gap-2 mb-1">
               <label className="block font-bold uppercase tracking-wider text-slate-400">
-                3. Select Store Product
+                4. Select Target Product
               </label>
               <span className="text-[10px] font-extrabold text-techla-600 dark:text-cyan-400">
                 {filteredInStockProducts.length} / {inStockProducts.length} matched

@@ -3584,7 +3584,7 @@ export default function AdminDashboard() {
 
         {/* ==================== TAB: AI DIGITAL MARKETING HUB (FB / IG / TIKTOK) ==================== */}
         {activeTab === 'marketing' && (
-          <AdminMarketingHub token={token} products={products} />
+          <AdminMarketingHub token={token} products={products} storeCards={storeCards} />
         )}
 
         {/* ==================== TAB 4: SENSE.LK STYLE QUOTATION BUILDER ==================== */}
