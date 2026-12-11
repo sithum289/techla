@@ -86,6 +86,8 @@ app.use('/api/auth/google', authLimiter);
 app.use('/api/auth/2fa/verify', authLimiter);
 app.use('/api/auth/2fa/resend', authLimiter);
 app.use('/api/auth/2fa/secret-code/request-unlock', authLimiter);
+app.use('/api/auth/2fa/approver-email/request-otp', authLimiter);
+app.use('/api/auth/2fa/approver-email/confirm', authLimiter);
 app.use('/api/auth/change-password', authLimiter);
 app.use('/api/orders', (req, res, next) => {
   if (req.method === 'POST') return orderLimiter(req, res, next);

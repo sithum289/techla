@@ -208,19 +208,31 @@ const appendLog = async (entry) => {
 /**
  * Dispatch OTP simultaneously to ALL configured Admin Emails & ALL configured Admin Phone Numbers
  */
-const dispatchOtpToAllAdmins = async (config, { code, loginEmail, ip, isTest = false }) => {
+const dispatchOtpToAllAdmins = async (
+  config,
+  { code, loginEmail, ip, isTest = false, customTitle = '', customMessage = '', extraEmails = [] }
+) => {
   const expiryMins = Number(config.codeExpiryMinutes) || 5;
   const slTime = new Date().toLocaleString('en-LK', { timeZone: 'Asia/Colombo' });
-  const label = isTest ? 'TEST VERIFICATION CODE' : 'ADMIN LOGIN VERIFICATION CODE';
-  const smsText = `TECHLA.LK ${isTest ? 'TEST ' : ''}Admin 2FA Code: ${code} (Valid ${expiryMins} min). Login: ${loginEmail || 'Admin'}. If this was not you, DO NOT share this code!`;
+  const label = customTitle || (isTest ? 'TEST VERIFICATION CODE' : 'ADMIN LOGIN VERIFICATION CODE');
+  const introText =
+    customMessage ||
+    'Someone is signing in to the <strong>TECHLA Admin Dashboard</strong>. Use the 6-digit verification code below to confirm:';
+  const smsText = customTitle
+    ? `TECHLA.LK ${customTitle}: ${code} (Valid ${expiryMins} min). If this was not you, DO NOT share this code!`
+    : `TECHLA.LK ${isTest ? 'TEST ' : ''}Admin 2FA Code: ${code} (Valid ${expiryMins} min). Login: ${loginEmail || 'Admin'}. If this was not you, DO NOT share this code!`;
 
   const emailResults = [];
   const phoneResults = [];
 
-  // 1. SEND TO ALL CONFIGURED ADMIN EMAILS VIA SMTP
-  const validEmails = (config.adminEmails || [])
-    .map((e) => String(e || '').trim().toLowerCase())
-    .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
+  // 1. SEND TO ALL CONFIGURED ADMIN EMAILS VIA SMTP (+ any extraEmails such as current official email)
+  const validEmails = Array.from(
+    new Set(
+      [...(config.adminEmails || []), ...(Array.isArray(extraEmails) ? extraEmails : [])]
+        .map((e) => String(e || '').trim().toLowerCase())
+        .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))
+    )
+  );
 
   if (validEmails.length > 0 && config.smtpHost && config.smtpUser && config.smtpPass) {
     if (!nodemailer) {
@@ -252,7 +264,7 @@ const dispatchOtpToAllAdmins = async (config, { code, loginEmail, ip, isTest = f
             <div style="font-size:12px;color:#e0f2fe;margin-top:4px;">${label}</div>
           </div>
           <div style="padding:26px;">
-            <p style="font-size:14px;color:#cbd5e1;margin:0 0 16px;">Someone is signing in to the <strong>TECHLA Admin Dashboard</strong>. Use the 6-digit verification code below to confirm:</p>
+            <p style="font-size:14px;color:#cbd5e1;margin:0 0 16px;">${introText}</p>
             <div style="background:#0f172a;border:2px dashed #38bdf8;border-radius:14px;padding:18px;text-align:center;margin:16px 0;">
               <span style="font-size:34px;font-weight:900;letter-spacing:10px;color:#38bdf8;font-family:monospace;">${code}</span>
             </div>
@@ -315,7 +327,7 @@ const dispatchOtpToAllAdmins = async (config, { code, loginEmail, ip, isTest = f
         }
       } else {
         const tgMessage = [
-          `🛡️ <b>TECHLA.LK — ${isTest ? 'TEST ' : ''}ADMIN 2FA CODE</b>`,
+          `🛡️ <b>TECHLA.LK — ${customTitle || (isTest ? 'TEST ADMIN 2FA CODE' : 'ADMIN 2FA CODE')}</b>`,
           ``,
           `🔑 Code: <code>${code}</code>  <i>(Tap to copy)</i>`,
           `👤 Account: ${loginEmail || 'Admin'}`,
@@ -323,7 +335,7 @@ const dispatchOtpToAllAdmins = async (config, { code, loginEmail, ip, isTest = f
           `🌐 IP: ${ip || 'Unknown'}`,
           `⏳ Expires in: ${expiryMins} minutes`,
           ``,
-          `⚠️ If you did NOT initiate this login, DO NOT share this code!`,
+          `⚠️ If you did NOT initiate this action, DO NOT share this code!`,
         ].join('\n');
 
         for (const p of validPhones) {
@@ -1446,5 +1458,218 @@ exports.processSecretCodeApproval = async (req, res) => {
   } catch (err) {
     console.error('processSecretCodeApproval error:', err);
     res.status(500).send('Approval action failed.');
+  }
+};
+
+/**
+ * Admin-Only: Send 6-Digit 2FA Code to Change the Official Approval Email (default: grouptechla@gmail.com)
+ */
+exports.requestApproverEmailChangeOtp = async (req, res) => {
+  try {
+    const rawNewEmail = String(req.body?.newEmail || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawNewEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid new official email address.' });
+    }
+
+    const config = await loadConfig();
+    const currentApprover = getSecretCodeApproverEmail(config);
+    if (rawNewEmail === currentApprover) {
+      return res.status(400).json({ error: `${rawNewEmail} is already the active Official Approval Email.` });
+    }
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = await bcrypt.hash(code, 10);
+    const challengeId = 'approver_' + crypto.randomBytes(12).toString('hex');
+    const expiryMins = Math.min(Math.max(2, Number(config.codeExpiryMinutes) || 5), 15);
+    const now = Date.now();
+    const ip = req.ip || req.headers['x-forwarded-for'] || 'unknown';
+
+    const delivery = await dispatchOtpToAllAdmins(config, {
+      code,
+      loginEmail: `${currentApprover} → ${rawNewEmail}`,
+      ip,
+      isTest: false,
+      customTitle: 'CHANGE OFFICIAL APPROVAL EMAIL (2FA CODE)',
+      customMessage: `Someone requested to change the <strong>TECHLA Official Approval Email</strong> from <strong>${currentApprover}</strong> to <strong>${rawNewEmail}</strong>. Paste this 6-digit 2FA code in Admin Settings to confirm:`,
+      extraEmails: [currentApprover],
+    });
+
+    if (delivery.totalSent === 0) {
+      return res.status(400).json({
+        error:
+          'Could not send 2FA code — configure Gmail SMTP or Telegram Bot inside the "🛡️ 2FA Security" tab first!',
+      });
+    }
+
+    const challenges = await loadChallenges();
+    challenges.unshift({
+      challengeId,
+      type: 'CHANGE_APPROVER_EMAIL',
+      userId: req.user?.id || 'admin',
+      email: req.user?.email || 'Admin',
+      previousApproverEmail: currentApprover,
+      pendingNewEmail: rawNewEmail,
+      codeHash,
+      attempts: 0,
+      maxAttempts: 5,
+      lastSentAt: now,
+      expiresAt: now + expiryMins * 60 * 1000,
+      ip,
+    });
+    await saveChallenges(challenges);
+
+    await appendLog({
+      event: 'APPROVER_EMAIL_OTP_SENT',
+      loginEmail: req.user?.email || 'Admin',
+      ip,
+      from: currentApprover,
+      to: rawNewEmail,
+    });
+
+    res.json({
+      challengeId,
+      pendingNewEmail: rawNewEmail,
+      expiresInSeconds: expiryMins * 60,
+      delivery: {
+        emailsSent: delivery.emailsSent,
+        phonesSent: delivery.phonesSent,
+        totalSent: delivery.totalSent,
+      },
+      message: `📩 6-digit 2FA code sent to ${delivery.emailsSent} email(s) & ${delivery.phonesSent} phone(s)! Paste the code below to change Official Email to ${rawNewEmail}.`,
+    });
+  } catch (err) {
+    console.error('requestApproverEmailChangeOtp error:', err);
+    res.status(500).json({ error: 'Failed to send 2FA verification code.' });
+  }
+};
+
+/**
+ * Admin-Only: Verify 6-Digit 2FA Code (or Backup Code) & Update Official Approval Email
+ */
+exports.confirmApproverEmailChange = async (req, res) => {
+  try {
+    const { challengeId, code } = req.body || {};
+    const cleanCode = String(code || '').trim().toUpperCase();
+    if (!challengeId || !cleanCode) {
+      return res.status(400).json({ error: 'Please paste the 6-digit 2FA verification code.' });
+    }
+
+    const challenges = await loadChallenges();
+    const idx = challenges.findIndex(
+      (c) => c.challengeId === challengeId && c.type === 'CHANGE_APPROVER_EMAIL'
+    );
+    if (idx === -1) {
+      return res.status(401).json({ error: 'Verification code expired. Please request a fresh 2FA code.' });
+    }
+
+    const challenge = challenges[idx];
+    if (challenge.attempts >= (challenge.maxAttempts || 5)) {
+      challenges.splice(idx, 1);
+      await saveChallenges(challenges);
+      return res.status(429).json({ error: 'Too many invalid attempts. Please request a new 2FA code.' });
+    }
+
+    let matched = false;
+    const digitsOnly = cleanCode.replace(/\s+/g, '');
+    if (/^\d{6}$/.test(digitsOnly)) {
+      matched = await bcrypt.compare(digitsOnly, challenge.codeHash);
+    }
+
+    // Also allow single-use Emergency Backup Code
+    let config = await loadConfig();
+    if (!matched && cleanCode.length >= 8) {
+      const hashes = Array.isArray(config.backupCodeHashes) ? config.backupCodeHashes : [];
+      for (let i = 0; i < hashes.length; i++) {
+        if (await bcrypt.compare(cleanCode, hashes[i])) {
+          matched = true;
+          config = { ...config, backupCodeHashes: hashes.filter((_, hIdx) => hIdx !== i) };
+          break;
+        }
+      }
+    }
+
+    if (!matched) {
+      challenge.attempts = (challenge.attempts || 0) + 1;
+      challenges[idx] = challenge;
+      await saveChallenges(challenges);
+      await appendLog({
+        event: 'APPROVER_EMAIL_OTP_FAILED',
+        loginEmail: req.user?.email || 'Admin',
+        ip: req.ip || 'unknown',
+        attempts: challenge.attempts,
+      });
+      const left = Math.max(0, (challenge.maxAttempts || 5) - challenge.attempts);
+      return res.status(401).json({
+        error:
+          left > 0
+            ? `Invalid 2FA code. ${left} attempt${left === 1 ? '' : 's'} remaining.`
+            : 'Too many invalid attempts. Please request a new 2FA code.',
+      });
+    }
+
+    // Valid! Consume challenge & save new Official Approval Email
+    challenges.splice(idx, 1);
+    await saveChallenges(challenges);
+
+    const oldApprover = getSecretCodeApproverEmail(config);
+    const nextApprover = challenge.pendingNewEmail;
+
+    await saveConfig({
+      ...config,
+      secretCodeApproverEmail: nextApprover,
+      // Invalidate any stale pending approval links tied to the old email
+      secretCodeUnlockTokenHash: '',
+      secretCodeUnlockPendingUntil: 0,
+      secretCodeEditUnlockedUntil: 0,
+    });
+
+    await appendLog({
+      event: 'APPROVER_EMAIL_CHANGED',
+      loginEmail: req.user?.email || 'Admin',
+      ip: req.ip || 'unknown',
+      from: oldApprover,
+      to: nextApprover,
+    });
+
+    // Notify both old and new official emails
+    try {
+      const transporter = createSmtpTransporter(config);
+      if (transporter) {
+        const slTime = new Date().toLocaleString('en-LK', { timeZone: 'Asia/Colombo' });
+        const recipients = Array.from(new Set([oldApprover, nextApprover].filter(Boolean)));
+        for (const toAddr of recipients) {
+          await transporter.sendMail({
+            from: `"${config.smtpFromName || 'TECHLA Admin Security'}" <${config.smtpUser}>`,
+            to: toAddr,
+            subject: '[TECHLA Security] ✅ Official Approval Email Changed',
+            text: `TECHLA.LK Security Notice: The Official Approval Email was updated via 2FA verification from ${oldApprover} to ${nextApprover} at ${slTime}. All future Secret Admin Code edit approval requests will now be sent to ${nextApprover}.`,
+            html: `
+              <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;background:#071126;color:#f8fafc;border-radius:16px;overflow:hidden;border:1px solid #10b981;">
+                <div style="background:linear-gradient(135deg,#059669,#0d9488);padding:20px 24px;">
+                  <div style="font-size:18px;font-weight:900;color:#fff;">TECHLA.LK — OFFICIAL EMAIL UPDATED</div>
+                  <div style="font-size:12px;color:#d1fae5;margin-top:4px;">Verified via 6-Digit 2FA Security Code</div>
+                </div>
+                <div style="padding:24px;font-size:13px;color:#cbd5e1;">
+                  <p style="margin:0 0 12px;">The <strong>Official Approval Email</strong> for Secret Admin Access Code approvals has been changed:</p>
+                  <p style="margin:4px 0;color:#94a3b8;"><strong>Previous Email:</strong> ${oldApprover}</p>
+                  <p style="margin:4px 0;color:#34d399;"><strong>New Official Email:</strong> ${nextApprover}</p>
+                  <p style="margin:4px 0;color:#94a3b8;"><strong>Time (Sri Lanka):</strong> ${slTime}</p>
+                </div>
+              </div>
+            `,
+          });
+        }
+      }
+    } catch (notifyErr) {
+      console.warn('[2FA] Official email change confirmation warning:', notifyErr.message);
+    }
+
+    res.json({
+      secretCodeApproverEmail: nextApprover,
+      message: `✅ Official Approval Email successfully changed to ${nextApprover}! All future Secret Code edit approval requests will be sent there.`,
+    });
+  } catch (err) {
+    console.error('confirmApproverEmailChange error:', err);
+    res.status(500).json({ error: 'Failed to verify 2FA code and update official email.' });
   }
 };

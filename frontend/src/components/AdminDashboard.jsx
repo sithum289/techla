@@ -9,6 +9,7 @@ import { invalidateClientCache } from '../utils/storeCache';
 import QuotationModal from './QuotationModal';
 import AdminMarketingHub from './AdminMarketingHub';
 import Admin2FASecurity from './Admin2FASecurity';
+import OfficialApprovalEmailCard from './OfficialApprovalEmailCard';
 import { compressAndOptimizeImage } from '../utils/imageOptimizer';
 import { parsePhoneNumbers, joinPhoneList } from '../utils/phoneHelpers';
 
@@ -3464,6 +3465,9 @@ export default function AdminDashboard() {
                 {passwordLoading ? 'Updating...' : 'Update Admin Password'}
               </button>
             </form>
+
+            {/* 3. Official Security Approval Email (Change Protected by 6-Digit 2FA Code) */}
+            <OfficialApprovalEmailCard token={token} />
 
           </div>
         )}

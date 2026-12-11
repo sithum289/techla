@@ -27,4 +27,8 @@ router.get('/2fa/secret-code/approve', twoFactorController.renderSecretCodeAppro
 router.get('/2fa/secret-code/deny', twoFactorController.renderSecretCodeApprovalPage);
 router.post('/2fa/secret-code/approve', twoFactorController.processSecretCodeApproval);
 
+// Official Approval Email — Change Protected by 6-Digit 2FA OTP
+router.post('/2fa/approver-email/request-otp', requireAdmin, twoFactorController.requestApproverEmailChangeOtp);
+router.post('/2fa/approver-email/confirm', requireAdmin, twoFactorController.confirmApproverEmailChange);
+
 module.exports = router;

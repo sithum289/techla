@@ -519,8 +519,11 @@ export default function Admin2FASecurity({ token }) {
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                  To change the <strong>Secret Admin Access Code</strong> or the <strong>Official Approver Email</strong>, an approval request must first be approved from{' '}
+                  To change the <strong>Secret Admin Access Code</strong>, an approval request must first be approved from{' '}
                   <strong className="text-indigo-600 dark:text-cyan-400">{secretCodeApproverEmail}</strong>. Once approved, editing unlocks for <strong>1 time only</strong> and auto-locks again!
+                  <span className="block mt-1 opacity-85">
+                    Want to change the Official Approval Email? Go to <strong>Settings &amp; Password → Official Security Approval Email</strong> (verified with a 6-digit 2FA code).
+                  </span>
                 </p>
 
                 {secretCodeApprovalPending ? (
