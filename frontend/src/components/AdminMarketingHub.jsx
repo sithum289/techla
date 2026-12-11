@@ -130,6 +130,8 @@ export default function AdminMarketingHub({ token, products = [] }) {
 
   // Generator controls
   const [selectedProductId, setSelectedProductId] = useState('');
+  const [productCategoryFilter, setProductCategoryFilter] = useState('ALL');
+  const [productSearchQuery, setProductSearchQuery] = useState('');
   const [language, setLanguage] = useState('english');
   const [tone, setTone] = useState('sales');
   const [selectedPlatforms, setSelectedPlatforms] = useState(['facebook', 'instagram', 'tiktok']);
@@ -167,11 +169,39 @@ export default function AdminMarketingHub({ token, products = [] }) {
 
   const inStockProducts = products.filter((p) => p && p.inStock !== false);
 
-  useEffect(() => {
-    if (!selectedProductId && inStockProducts.length > 0) {
-      setSelectedProductId(inStockProducts[0].id);
+  const categoryCounts = inStockProducts.reduce((acc, p) => {
+    const cat = String(p.category || 'Other').trim();
+    acc[cat] = (acc[cat] || 0) + 1;
+    return acc;
+  }, {});
+  const productCategories = Object.keys(categoryCounts).sort((a, b) => a.localeCompare(b));
+
+  const filteredInStockProducts = inStockProducts.filter((p) => {
+    if (productCategoryFilter !== 'ALL' && String(p.category || 'Other').trim() !== productCategoryFilter) {
+      return false;
     }
-  }, [inStockProducts, selectedProductId]);
+    const q = productSearchQuery.trim().toLowerCase();
+    if (!q) return true;
+    const haystack = [
+      p.title,
+      p.brand,
+      p.category,
+      p.itemCode,
+      p.price ? String(p.price) : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  });
+
+  useEffect(() => {
+    if (filteredInStockProducts.length === 0) return;
+    const stillVisible = filteredInStockProducts.some((p) => p.id === selectedProductId);
+    if (!selectedProductId || !stillVisible) {
+      setSelectedProductId(filteredInStockProducts[0].id);
+    }
+  }, [filteredInStockProducts, selectedProductId]);
 
   const fetchMarketingData = useCallback(async () => {
     setLoading(true);
@@ -505,12 +535,18 @@ export default function AdminMarketingHub({ token, products = [] }) {
             {config.hasGeminiKey ? 'Gemini AI Active' : 'Built-in AI Engine'}
           </span>
           <span className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border ${
-            config.facebookPageId && config.hasFacebookToken
+            config.n8nWebhookUrl
+              ? 'bg-violet-500/15 border-violet-500/30 text-violet-700 dark:text-violet-300'
+              : config.facebookPageId && config.hasFacebookToken
               ? 'bg-blue-500/15 border-blue-500/30 text-blue-700 dark:text-blue-300'
               : 'bg-white/70 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-500 dark:text-slate-400'
           }`}>
-            <i className="fa-brands fa-facebook mr-1" />
-            {config.facebookPageId && config.hasFacebookToken ? 'FB Connected' : 'FB Manual'}
+            <i className={`fa-brands fa-facebook mr-1`} />
+            {config.n8nWebhookUrl
+              ? 'FB Auto (Make.com)'
+              : config.facebookPageId && config.hasFacebookToken
+              ? 'FB Connected'
+              : 'FB Manual'}
           </span>
           <span className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border ${
             config.instagramBusinessId && config.hasFacebookToken
@@ -699,22 +735,83 @@ export default function AdminMarketingHub({ token, products = [] }) {
           </div>
         </div>
 
+        {/* Quick Category Filter & Product Search Row */}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
+          <div className="md:col-span-4">
+            <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+              1. Filter by Category
+            </label>
+            <select
+              value={productCategoryFilter}
+              onChange={(e) => setProductCategoryFilter(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 font-semibold text-slate-900 dark:text-white"
+            >
+              <option value="ALL" className="bg-white dark:bg-[#071126]">
+                All Categories ({inStockProducts.length})
+              </option>
+              {productCategories.map((cat) => (
+                <option key={cat} value={cat} className="bg-white dark:bg-[#071126]">
+                  {cat} ({categoryCounts[cat]})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-8">
+            <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+              2. Quick Search Product (Name, Specs, Code or Price)
+            </label>
+            <div className="relative">
+              <i className="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none" />
+              <input
+                type="text"
+                value={productSearchQuery}
+                onChange={(e) => setProductSearchQuery(e.target.value)}
+                placeholder="Type e.g. i5 6th gen, i3, 16GB, SSD, Full Set, 79130..."
+                className="w-full pl-9 pr-9 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 font-semibold text-slate-900 dark:text-white placeholder:text-slate-400"
+              />
+              {productSearchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setProductSearchQuery('')}
+                  title="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-lg bg-slate-200 dark:bg-white/10 hover:bg-rose-500 hover:text-white text-slate-500 flex items-center justify-center transition-colors"
+                >
+                  <i className="fa-solid fa-xmark text-[11px]" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 text-xs">
           {/* Product Selector */}
           <div className="md:col-span-5">
-            <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-              Select Store Product
-            </label>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label className="block font-bold uppercase tracking-wider text-slate-400">
+                3. Select Store Product
+              </label>
+              <span className="text-[10px] font-extrabold text-techla-600 dark:text-cyan-400">
+                {filteredInStockProducts.length} / {inStockProducts.length} matched
+              </span>
+            </div>
             <select
               value={selectedProductId}
               onChange={(e) => setSelectedProductId(e.target.value)}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 font-semibold text-slate-900 dark:text-white"
+              disabled={filteredInStockProducts.length === 0}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 font-semibold text-slate-900 dark:text-white disabled:opacity-50"
             >
-              {inStockProducts.map((p) => (
-                <option key={p.id} value={p.id} className="bg-white dark:bg-[#071126]">
-                  {p.title} — LKR {Number(p.price || 0).toLocaleString()}
+              {filteredInStockProducts.length === 0 ? (
+                <option value="" className="bg-white dark:bg-[#071126]">
+                  No matching products found — clear search or change category
                 </option>
-              ))}
+              ) : (
+                filteredInStockProducts.map((p) => (
+                  <option key={p.id} value={p.id} className="bg-white dark:bg-[#071126]">
+                    [{p.category}] {p.title} — LKR {Number(p.price || 0).toLocaleString()}
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
