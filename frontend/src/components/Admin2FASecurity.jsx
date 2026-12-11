@@ -16,8 +16,8 @@ export default function Admin2FASecurity({ token }) {
     codeExpiryMinutes: 5,
     adminEmails: [''],
     adminPhones: [
-      { label: 'Admin 1', phone: '', callMeBotKey: '' },
-      { label: 'Admin 2', phone: '', callMeBotKey: '' },
+      { label: 'Admin 1', phone: '', callMeBotKey: '', telegramChatId: '' },
+      { label: 'Admin 2', phone: '', callMeBotKey: '', telegramChatId: '' },
     ],
     smtpHost: 'smtp.gmail.com',
     smtpPort: 465,
@@ -26,6 +26,7 @@ export default function Admin2FASecurity({ token }) {
     smtpPass: '',
     smtpFromName: 'TECHLA Admin Security',
     smsProvider: 'none',
+    telegramBotToken: '',
     notifyUserId: '',
     notifyApiKey: '',
     notifySenderId: 'NotifyDEMO',
@@ -35,6 +36,8 @@ export default function Admin2FASecurity({ token }) {
     newSecretAdminCode: '',
     blockAdminEmailLogin: false,
   });
+  const [detectingTg, setDetectingTg] = useState(false);
+  const [detectedTgChats, setDetectedTgChats] = useState([]);
   const [hasSecretAdminCode, setHasSecretAdminCode] = useState(false);
   const [showSecretCodeInput, setShowSecretCodeInput] = useState(false);
   const [backupCodesRemaining, setBackupCodesRemaining] = useState(0);
@@ -61,10 +64,11 @@ export default function Admin2FASecurity({ token }) {
                   label: p.label || `Admin ${idx + 1}`,
                   phone: p.phone || '',
                   callMeBotKey: p.callMeBotKey || '',
+                  telegramChatId: p.telegramChatId || '',
                 }))
               : [
-                  { label: 'Admin 1', phone: '', callMeBotKey: '' },
-                  { label: 'Admin 2', phone: '', callMeBotKey: '' },
+                  { label: 'Admin 1', phone: '', callMeBotKey: '', telegramChatId: '' },
+                  { label: 'Admin 2', phone: '', callMeBotKey: '', telegramChatId: '' },
                 ],
           smtpHost: data.smtpHost || 'smtp.gmail.com',
           smtpPort: Number(data.smtpPort) || 465,
@@ -73,6 +77,7 @@ export default function Admin2FASecurity({ token }) {
           smtpPass: data.smtpPassMasked || '',
           smtpFromName: data.smtpFromName || 'TECHLA Admin Security',
           smsProvider: data.smsProvider || 'none',
+          telegramBotToken: data.telegramBotTokenMasked || '',
           notifyUserId: data.notifyUserId || '',
           notifyApiKey: data.notifyApiKeyMasked || '',
           notifySenderId: data.notifySenderId || 'NotifyDEMO',
@@ -111,8 +116,9 @@ export default function Admin2FASecurity({ token }) {
             label: (p.label || `Admin ${idx + 1}`).trim(),
             phone: (p.phone || '').trim(),
             callMeBotKey: (p.callMeBotKey || '').trim(),
+            telegramChatId: (p.telegramChatId || '').trim(),
           }))
-          .filter((p) => p.phone),
+          .filter((p) => p.phone || p.telegramChatId),
       };
 
       const res = await fetch(`${API_BASE_URL}/auth/2fa/config`, {
@@ -131,8 +137,9 @@ export default function Admin2FASecurity({ token }) {
           adminEmails: data.adminEmails?.length ? data.adminEmails : [''],
           adminPhones: data.adminPhones?.length
             ? data.adminPhones
-            : [{ label: 'Admin 1', phone: '', callMeBotKey: '' }],
+            : [{ label: 'Admin 1', phone: '', callMeBotKey: '', telegramChatId: '' }],
           smtpPass: data.smtpPassMasked || '',
+          telegramBotToken: data.telegramBotTokenMasked || '',
           notifyApiKey: data.notifyApiKeyMasked || '',
           textLkApiToken: data.textLkApiTokenMasked || '',
           newSecretAdminCode: '',
@@ -171,8 +178,9 @@ export default function Admin2FASecurity({ token }) {
             label: (p.label || `Admin ${idx + 1}`).trim(),
             phone: (p.phone || '').trim(),
             callMeBotKey: (p.callMeBotKey || '').trim(),
+            telegramChatId: (p.telegramChatId || '').trim(),
           }))
-          .filter((p) => p.phone),
+          .filter((p) => p.phone || p.telegramChatId),
       };
       const saveRes = await fetch(`${API_BASE_URL}/auth/2fa/config`, {
         method: 'PUT',
@@ -232,6 +240,35 @@ export default function Admin2FASecurity({ token }) {
       }
     } finally {
       setGeneratingBackup(false);
+    }
+  };
+
+  const handleDetectTelegramChats = async () => {
+    setDetectingTg(true);
+    setStatusMsg({ type: '', text: '' });
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/2fa/telegram-detect`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ telegramBotToken: form.telegramBotToken }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setDetectedTgChats(Array.isArray(data.chats) ? data.chats : []);
+        setStatusMsg({
+          type: (data.chats || []).length > 0 ? 'success' : 'error',
+          text: data.message,
+        });
+      } else {
+        setStatusMsg({ type: 'error', text: data.error || 'Failed to detect Telegram chats' });
+      }
+    } catch {
+      setStatusMsg({ type: 'error', text: 'Network error contacting Telegram Bot API.' });
+    } finally {
+      setDetectingTg(false);
     }
   };
 
@@ -489,7 +526,7 @@ export default function Admin2FASecurity({ token }) {
                   ...prev,
                   adminPhones: [
                     ...prev.adminPhones,
-                    { label: `Admin ${prev.adminPhones.length + 1}`, phone: '', callMeBotKey: '' },
+                    { label: `Admin ${prev.adminPhones.length + 1}`, phone: '', callMeBotKey: '', telegramChatId: '' },
                   ],
                 }))
               }
@@ -547,6 +584,23 @@ export default function Admin2FASecurity({ token }) {
                     </button>
                   )}
                 </div>
+
+                {form.smsProvider === 'telegram' && (
+                  <div>
+                    <input
+                      type="text"
+                      value={item.telegramChatId || ''}
+                      onChange={(e) => {
+                        const next = form.adminPhones.map((p, i) =>
+                          i === idx ? { ...p, telegramChatId: e.target.value } : p
+                        );
+                        setForm((prev) => ({ ...prev, adminPhones: next }));
+                      }}
+                      placeholder="Telegram Chat ID for this Admin (use Auto-Detect button below!)"
+                      className="w-full px-3 py-2 rounded-xl bg-sky-500/5 border border-sky-500/30 text-[11px] font-semibold text-slate-900 dark:text-white"
+                    />
+                  </div>
+                )}
 
                 {form.smsProvider === 'callmebot' && (
                   <div>
@@ -679,17 +733,92 @@ export default function Admin2FASecurity({ token }) {
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold text-slate-900 dark:text-white"
               >
                 <option value="none" className="bg-white dark:bg-[#071126]">None (Email OTP Only)</option>
-                <option value="callmebot" className="bg-white dark:bg-[#071126]">FREE WhatsApp OTP (CallMeBot — LKR 0)</option>
+                <option value="telegram" className="bg-white dark:bg-[#071126]">FREE Telegram Bot OTP (Official • 0.5s Instant — Recommended!)</option>
                 <option value="notifylk" className="bg-white dark:bg-[#071126]">Notify.lk SMS (Sri Lanka — Dialog/Mobitel/Hutch)</option>
                 <option value="textlk" className="bg-white dark:bg-[#071126]">Text.lk SMS (Sri Lanka)</option>
+                <option value="callmebot" className="bg-white dark:bg-[#071126]">CallMeBot WhatsApp (Free Unofficial)</option>
                 <option value="webhook" className="bg-white dark:bg-[#071126]">Custom SMS / WhatsApp Webhook (Make.com / n8n)</option>
               </select>
             </div>
 
+            {form.smsProvider === 'telegram' && (
+              <div className="space-y-3">
+                <div className="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/30 text-[11px] text-sky-900 dark:text-sky-200 space-y-1">
+                  <p className="font-black">100% Free Forever — Official Telegram Bot Setup (1 min):</p>
+                  <p>1. Open Telegram → search <strong>@BotFather</strong> → send <code>/newbot</code> → copy the <strong>Bot Token</strong>.</p>
+                  <p>2. Paste Bot Token below → open your new bot link on <strong>Admin 1 &amp; Admin 2 phones</strong> and tap <strong>Start</strong>.</p>
+                  <p>3. Click <strong>Auto-Detect Chat IDs</strong> below to assign both phones in 1 click!</p>
+                </div>
+
+                <div>
+                  <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    Telegram Bot Token (from @BotFather)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="password"
+                      value={form.telegramBotToken}
+                      onChange={(e) => setForm({ ...form, telegramBotToken: e.target.value })}
+                      placeholder="1234567890:AAHxxxxxxxxxxxxxxxxxxxxxxxx"
+                      className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+                    />
+                    <button
+                      type="button"
+                      disabled={detectingTg}
+                      onClick={handleDetectTelegramChats}
+                      className="px-3.5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-[11px] flex items-center gap-1.5 shrink-0 shadow-sm disabled:opacity-50"
+                    >
+                      <i className={`fa-solid ${detectingTg ? 'fa-spinner fa-spin' : 'fa-magnifying-glass'}`} />
+                      <span>{detectingTg ? 'Checking...' : 'Auto-Detect Chat IDs'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {detectedTgChats.length > 0 && (
+                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-2">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-sky-600 dark:text-sky-400 block">
+                      Detected Telegram Chats — Click to Assign:
+                    </span>
+                    {detectedTgChats.map((ch) => (
+                      <div
+                        key={ch.chatId}
+                        className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10"
+                      >
+                        <div className="text-[11px]">
+                          <strong className="text-slate-900 dark:text-white">{ch.name}</strong>{' '}
+                          <span className="text-slate-400">{ch.username}</span>
+                          <span className="ml-2 font-tech text-sky-600 dark:text-sky-400 font-bold">
+                            ID: {ch.chatId}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {form.adminPhones.map((ap, aIdx) => (
+                            <button
+                              key={aIdx}
+                              type="button"
+                              onClick={() => {
+                                const next = form.adminPhones.map((p, i) =>
+                                  i === aIdx ? { ...p, telegramChatId: ch.chatId } : p
+                                );
+                                setForm((prev) => ({ ...prev, adminPhones: next }));
+                              }}
+                              className="px-2 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-600 text-sky-700 dark:text-sky-300 hover:text-white font-bold text-[10px] transition-colors"
+                            >
+                              Set {ap.label || `Admin ${aIdx + 1}`}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {form.smsProvider === 'callmebot' && (
               <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-800 dark:text-emerald-300 space-y-1">
                 <p className="font-black">100% Free WhatsApp OTP Setup (15 seconds per Admin phone):</p>
-                <p>1. Save phone <strong>+34 644 71 98 39</strong> in WhatsApp contacts.</p>
+                <p>1. Save phone <strong>+34 644 45 70 57</strong> in WhatsApp contacts.</p>
                 <p>2. Send WhatsApp message: <code>I allow callmebot to send me messages</code></p>
                 <p>3. CallMeBot replies immediately with your free API key — paste it under each Admin&apos;s phone number above!</p>
               </div>

@@ -19,5 +19,6 @@ router.get('/2fa/config', requireAdmin, twoFactorController.get2FAConfig);
 router.put('/2fa/config', requireAdmin, twoFactorController.update2FAConfig);
 router.post('/2fa/test', requireAdmin, twoFactorController.sendTest2FAOtp);
 router.post('/2fa/backup-codes', requireAdmin, twoFactorController.generateBackupCodes);
+router.post('/2fa/telegram-detect', requireAdmin, twoFactorController.detectTelegramChats);
 
 module.exports = router;

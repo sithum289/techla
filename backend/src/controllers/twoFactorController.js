@@ -27,8 +27,9 @@ const DEFAULT_2FA_CONFIG = {
   smtpUser: '',
   smtpPass: '',
   smtpFromName: 'TECHLA Admin Security',
-  // Phone SMS / WhatsApp Gateway ('none' | 'notifylk' | 'textlk' | 'callmebot' | 'webhook')
+  // Phone SMS / WhatsApp / Telegram Gateway ('none' | 'telegram' | 'notifylk' | 'textlk' | 'callmebot' | 'webhook')
   smsProvider: 'none',
+  telegramBotToken: '',
   notifyUserId: '',
   notifyApiKey: '',
   notifySenderId: 'NotifyDEMO',
@@ -260,21 +261,74 @@ const dispatchOtpToAllAdmins = async (config, { code, loginEmail, ip, isTest = f
     }
   }
 
-  // 2. SEND TO ALL CONFIGURED ADMIN PHONE NUMBERS (SMS / WHATSAPP / WEBHOOK)
+  // 2. SEND TO ALL CONFIGURED ADMIN PHONE NUMBERS (TELEGRAM / SMS / WHATSAPP / WEBHOOK)
   const validPhones = (config.adminPhones || [])
     .map((item) =>
       typeof item === 'string'
-        ? { label: 'Admin', phone: item.trim(), callMeBotKey: '' }
+        ? { label: 'Admin', phone: item.trim(), callMeBotKey: '', telegramChatId: '' }
         : {
             label: String(item?.label || 'Admin').trim(),
             phone: String(item?.phone || '').trim(),
             callMeBotKey: String(item?.callMeBotKey || '').trim(),
+            telegramChatId: String(item?.telegramChatId || '').trim(),
           }
     )
-    .filter((p) => normalizeSlPhone94(p.phone).length >= 9);
+    .filter((p) => normalizeSlPhone94(p.phone).length >= 9 || Boolean(p.telegramChatId));
 
   if (validPhones.length > 0 && config.smsProvider && config.smsProvider !== 'none') {
-    if (config.smsProvider === 'notifylk') {
+    if (config.smsProvider === 'telegram') {
+      if (!config.telegramBotToken) {
+        for (const p of validPhones) {
+          phoneResults.push({ target: p.phone || p.label, label: p.label, ok: false, message: 'Telegram Bot Token missing' });
+        }
+      } else {
+        const tgMessage = [
+          `🛡️ <b>TECHLA.LK — ${isTest ? 'TEST ' : ''}ADMIN 2FA CODE</b>`,
+          ``,
+          `🔑 Code: <code>${code}</code>  <i>(Tap to copy)</i>`,
+          `👤 Account: ${loginEmail || 'Admin'}`,
+          `🕒 Time (SL): ${slTime}`,
+          `🌐 IP: ${ip || 'Unknown'}`,
+          `⏳ Expires in: ${expiryMins} minutes`,
+          ``,
+          `⚠️ If you did NOT initiate this login, DO NOT share this code!`,
+        ].join('\n');
+
+        for (const p of validPhones) {
+          if (!p.telegramChatId) {
+            phoneResults.push({
+              target: p.phone || p.label,
+              label: p.label,
+              ok: false,
+              message: 'Telegram Chat ID missing — tap Start on your bot & click Auto-Detect Chat IDs',
+            });
+            continue;
+          }
+          try {
+            const r = await fetch(
+              `https://api.telegram.org/bot${encodeURIComponent(config.telegramBotToken)}/sendMessage`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  chat_id: p.telegramChatId,
+                  text: tgMessage,
+                  parse_mode: 'HTML',
+                }),
+              }
+            );
+            const d = await r.json().catch(() => ({}));
+            if (r.ok && d.ok) {
+              phoneResults.push({ target: p.phone || p.telegramChatId, label: p.label, ok: true, message: 'Telegram OTP sent instantly!' });
+            } else {
+              phoneResults.push({ target: p.phone || p.telegramChatId, label: p.label, ok: false, message: d.description || `Telegram HTTP ${r.status}` });
+            }
+          } catch (err) {
+            phoneResults.push({ target: p.phone || p.telegramChatId, label: p.label, ok: false, message: err.message });
+          }
+        }
+      }
+    } else if (config.smsProvider === 'notifylk') {
       if (!config.notifyUserId || !config.notifyApiKey) {
         for (const p of validPhones) {
           phoneResults.push({ target: p.phone, label: p.label, ok: false, message: 'Notify.lk User ID or API Key missing' });
@@ -677,12 +731,13 @@ exports.get2FAConfig = async (req, res) => {
       adminEmails: config.adminEmails,
       adminPhones: (config.adminPhones || []).map((p) =>
         typeof p === 'string'
-          ? { label: 'Admin', phone: p, callMeBotKey: '', hasCallMeBotKey: false }
+          ? { label: 'Admin', phone: p, callMeBotKey: '', hasCallMeBotKey: false, telegramChatId: '' }
           : {
               label: p.label || 'Admin',
               phone: p.phone || '',
               callMeBotKey: maskSecret(p.callMeBotKey),
               hasCallMeBotKey: Boolean(p.callMeBotKey),
+              telegramChatId: p.telegramChatId || '',
             }
       ),
       smtpHost: config.smtpHost || 'smtp.gmail.com',
@@ -693,6 +748,8 @@ exports.get2FAConfig = async (req, res) => {
       hasSmtpPass: Boolean(config.smtpPass),
       smtpFromName: config.smtpFromName || 'TECHLA Admin Security',
       smsProvider: config.smsProvider || 'none',
+      telegramBotTokenMasked: maskSecret(config.telegramBotToken),
+      hasTelegramBotToken: Boolean(config.telegramBotToken),
       notifyUserId: config.notifyUserId || '',
       notifyApiKeyMasked: maskSecret(config.notifyApiKey),
       hasNotifyApiKey: Boolean(config.notifyApiKey),
@@ -750,12 +807,14 @@ exports.update2FAConfig = async (req, res) => {
           .map((item, i) => {
             const rawPhone = typeof item === 'string' ? item : item?.phone;
             const clean = String(rawPhone || '').trim();
-            if (!clean) return null;
+            const tgChat = typeof item === 'object' ? String(item?.telegramChatId || '').trim() : '';
+            if (!clean && !tgChat) return null;
             const prevKey = existingPhonesMap.get(normalizeSlPhone94(clean)) || '';
             return {
               label: String((typeof item === 'object' ? item?.label : '') || `Admin ${i + 1}`).trim(),
               phone: clean,
               callMeBotKey: keepOrUpdate(typeof item === 'object' ? item?.callMeBotKey : undefined, prevKey),
+              telegramChatId: tgChat,
             };
           })
           .filter(Boolean)
@@ -766,9 +825,10 @@ exports.update2FAConfig = async (req, res) => {
     const nextSmtpSecure = body.smtpSecure !== undefined ? Boolean(body.smtpSecure) : nextSmtpPort === 465;
     const nextSmtpUser = body.smtpUser !== undefined ? String(body.smtpUser).trim() : existing.smtpUser;
     const nextSmtpPass = keepOrUpdate(body.smtpPass, existing.smtpPass);
-    const nextSmsProvider = ['none', 'notifylk', 'textlk', 'callmebot', 'webhook'].includes(body.smsProvider)
+    const nextSmsProvider = ['none', 'telegram', 'notifylk', 'textlk', 'callmebot', 'webhook'].includes(body.smsProvider)
       ? body.smsProvider
       : existing.smsProvider;
+    const nextTelegramToken = keepOrUpdate(body.telegramBotToken, existing.telegramBotToken);
     const nextNotifyUserId = body.notifyUserId !== undefined ? String(body.notifyUserId).trim() : existing.notifyUserId;
     const nextNotifyApiKey = keepOrUpdate(body.notifyApiKey, existing.notifyApiKey);
     const nextTextLkToken = keepOrUpdate(body.textLkApiToken, existing.textLkApiToken);
@@ -806,7 +866,8 @@ exports.update2FAConfig = async (req, res) => {
     const emailReady = nextEmails.length > 0 && Boolean(nextSmtpHost && nextSmtpUser && nextSmtpPass);
     const phoneReady =
       nextPhones.length > 0 &&
-      ((nextSmsProvider === 'notifylk' && Boolean(nextNotifyUserId && nextNotifyApiKey)) ||
+      ((nextSmsProvider === 'telegram' && Boolean(nextTelegramToken) && nextPhones.some((p) => Boolean(p.telegramChatId))) ||
+        (nextSmsProvider === 'notifylk' && Boolean(nextNotifyUserId && nextNotifyApiKey)) ||
         (nextSmsProvider === 'textlk' && Boolean(nextTextLkToken)) ||
         (nextSmsProvider === 'callmebot' && nextPhones.some((p) => Boolean(p.callMeBotKey))) ||
         (nextSmsProvider === 'webhook' && Boolean(nextSmsWebhook)));
@@ -831,6 +892,7 @@ exports.update2FAConfig = async (req, res) => {
       smtpPass: nextSmtpPass,
       smtpFromName: body.smtpFromName !== undefined ? String(body.smtpFromName).trim() : existing.smtpFromName,
       smsProvider: nextSmsProvider,
+      telegramBotToken: nextTelegramToken,
       notifyUserId: nextNotifyUserId,
       notifyApiKey: nextNotifyApiKey,
       notifySenderId: body.notifySenderId !== undefined ? String(body.notifySenderId).trim() : existing.notifySenderId,
@@ -923,5 +985,52 @@ exports.generateBackupCodes = async (req, res) => {
   } catch (err) {
     console.error('generateBackupCodes error:', err);
     res.status(500).json({ error: 'Failed to generate backup codes' });
+  }
+};
+
+/**
+ * Admin-Only: Auto-Detect Telegram Chat IDs of Admins who tapped Start on the Bot
+ */
+exports.detectTelegramChats = async (req, res) => {
+  try {
+    const config = await loadConfig();
+    const rawIncoming = String(req.body?.telegramBotToken || '').trim();
+    const botToken = rawIncoming && !isMasked(rawIncoming) ? rawIncoming : config.telegramBotToken;
+
+    if (!botToken) {
+      return res.status(400).json({ error: 'Please paste your Telegram Bot Token from @BotFather first.' });
+    }
+
+    const r = await fetch(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/getUpdates`);
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.ok) {
+      return res.status(400).json({ error: data.description || 'Invalid Telegram Bot Token' });
+    }
+
+    const chatMap = new Map();
+    for (const upd of data.result || []) {
+      const chat = upd?.message?.chat || upd?.my_chat_member?.chat;
+      if (!chat || !chat.id) continue;
+      const idStr = String(chat.id);
+      const displayName = [chat.first_name, chat.last_name].filter(Boolean).join(' ') || chat.title || chat.username || idStr;
+      chatMap.set(idStr, {
+        chatId: idStr,
+        name: displayName,
+        username: chat.username ? `@${chat.username}` : '',
+        type: chat.type || 'private',
+      });
+    }
+
+    const chats = Array.from(chatMap.values());
+    res.json({
+      chats,
+      message:
+        chats.length > 0
+          ? `Found ${chats.length} Telegram chat(s)! Click to assign to Admin 1 / Admin 2.`
+          : 'No messages found yet — open your bot in Telegram and tap "Start" (or send "hi") on each Admin phone, then click Auto-Detect again!',
+    });
+  } catch (err) {
+    console.error('detectTelegramChats error:', err);
+    res.status(500).json({ error: 'Failed to detect Telegram chats' });
   }
 };
