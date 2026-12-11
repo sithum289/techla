@@ -41,6 +41,38 @@ const DEFAULT_2FA_CONFIG = {
   // Stealth Admin Login Access Code (lets Admin log in using a secret code instead of admin@techla.lk)
   secretAdminLoginCodeHash: '',
   blockAdminEmailLogin: false,
+  // 1-Time Email Approval Lock for editing the Secret Admin Access Code
+  secretCodeApproverEmail: 'grouptechla@gmail.com',
+  secretCodeUnlockTokenHash: '',
+  secretCodeUnlockPendingUntil: 0,
+  secretCodeEditUnlockedUntil: 0,
+};
+
+const getSecretCodeApproverEmail = (config) => {
+  const configured = String(config?.secretCodeApproverEmail || '').trim().toLowerCase();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(configured)) return configured;
+  return String(process.env.SECRET_CODE_APPROVER_EMAIL || 'grouptechla@gmail.com')
+    .trim()
+    .toLowerCase();
+};
+
+const hashApprovalToken = (rawToken) =>
+  crypto.createHash('sha256').update(String(rawToken || '')).digest('hex');
+
+const createSmtpTransporter = (config) => {
+  if (!nodemailer) return null;
+  if (!config.smtpHost || !config.smtpUser || !config.smtpPass) return null;
+  return nodemailer.createTransport({
+    host: config.smtpHost,
+    port: Number(config.smtpPort) || 465,
+    secure: Boolean(config.smtpSecure ?? Number(config.smtpPort) === 465),
+    auth: {
+      user: config.smtpUser,
+      pass: config.smtpPass,
+    },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+  });
 };
 
 const maskSecret = (val) => {
@@ -761,6 +793,15 @@ exports.get2FAConfig = async (req, res) => {
       backupCodesRemaining: (config.backupCodeHashes || []).length,
       hasSecretAdminCode: Boolean(config.secretAdminLoginCodeHash),
       blockAdminEmailLogin: Boolean(config.blockAdminEmailLogin && config.secretAdminLoginCodeHash),
+      secretCodeApproverEmail: getSecretCodeApproverEmail(config),
+      secretCodeEditUnlocked: Boolean(
+        config.secretCodeEditUnlockedUntil && Number(config.secretCodeEditUnlockedUntil) > Date.now()
+      ),
+      secretCodeEditUnlockedUntil: Number(config.secretCodeEditUnlockedUntil || 0),
+      secretCodeApprovalPending: Boolean(
+        config.secretCodeUnlockTokenHash && Number(config.secretCodeUnlockPendingUntil) > Date.now()
+      ),
+      secretCodeApprovalPendingUntil: Number(config.secretCodeUnlockPendingUntil || 0),
       smtpAvailable: Boolean(nodemailer),
       logs: logs.slice(0, 20),
     });
@@ -836,11 +877,43 @@ exports.update2FAConfig = async (req, res) => {
 
     const wantsEnabled = body.enabled !== undefined ? Boolean(body.enabled) : existing.enabled;
 
-    // Handle optional Stealth Admin Login Access Code update
+    // Handle optional Stealth Admin Login Access Code & Official Approver Email update (with strict 1-Time Email Approval Lock)
+    const now = Date.now();
+    const approverEmail = getSecretCodeApproverEmail(existing);
+    const incomingApproverEmail =
+      body.secretCodeApproverEmail !== undefined
+        ? String(body.secretCodeApproverEmail || '').trim().toLowerCase()
+        : approverEmail;
+    if (body.secretCodeApproverEmail !== undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(incomingApproverEmail)) {
+      return res.status(400).json({ error: 'Official Approver Email must be a valid email address.' });
+    }
+    const wantsChangeApproverEmail = incomingApproverEmail !== approverEmail;
+    const wantsNewSecretCode =
+      typeof body.newSecretAdminCode === 'string' && body.newSecretAdminCode.trim().length > 0;
+    const wantsClearSecretCode = body.clearSecretAdminCode === true;
+    const wantsUnblockAdminEmail =
+      Boolean(existing.blockAdminEmailLogin) && body.blockAdminEmailLogin === false;
+    const touchesProtectedSecretCode =
+      Boolean(existing.secretAdminLoginCodeHash) &&
+      (wantsNewSecretCode || wantsClearSecretCode || wantsUnblockAdminEmail || wantsChangeApproverEmail);
+
+    const hasValidOneTimeUnlock = Boolean(
+      existing.secretCodeEditUnlockedUntil && Number(existing.secretCodeEditUnlockedUntil) > now
+    );
+
+    if (touchesProtectedSecretCode && !hasValidOneTimeUnlock) {
+      return res.status(403).json({
+        error: `🔒 Locked: Changing the Secret Admin Access Code or Official Approver Email requires 1-time email approval from ${approverEmail}. Click "Request 1-Time Edit Approval" first!`,
+      });
+    }
+
     let nextSecretCodeHash = existing.secretAdminLoginCodeHash || '';
-    if (body.clearSecretAdminCode === true) {
+    let consumedOneTimeUnlock = false;
+
+    if (wantsClearSecretCode) {
       nextSecretCodeHash = '';
-    } else if (typeof body.newSecretAdminCode === 'string' && body.newSecretAdminCode.trim().length > 0) {
+      consumedOneTimeUnlock = Boolean(existing.secretAdminLoginCodeHash);
+    } else if (wantsNewSecretCode) {
       const cleanCode = body.newSecretAdminCode.trim();
       if (cleanCode.length < 4) {
         return res.status(400).json({ error: 'Secret Admin Access Code must be at least 4 characters long.' });
@@ -849,6 +922,12 @@ exports.update2FAConfig = async (req, res) => {
         return res.status(400).json({ error: 'Secret Admin Access Code should NOT look like an email address (avoid "@").' });
       }
       nextSecretCodeHash = await bcrypt.hash(cleanCode, 10);
+      if (existing.secretAdminLoginCodeHash) {
+        consumedOneTimeUnlock = true;
+      }
+    }
+    if (existing.secretAdminLoginCodeHash && (wantsUnblockAdminEmail || wantsChangeApproverEmail)) {
+      consumedOneTimeUnlock = true;
     }
 
     const wantsBlockAdminEmail =
@@ -901,17 +980,60 @@ exports.update2FAConfig = async (req, res) => {
       smsWebhookUrl: nextSmsWebhook,
       secretAdminLoginCodeHash: nextSecretCodeHash,
       blockAdminEmailLogin: Boolean(wantsBlockAdminEmail && nextSecretCodeHash),
+      secretCodeApproverEmail: incomingApproverEmail,
+      // Immediately consume 1-time edit unlock once used so it auto-relocks!
+      secretCodeEditUnlockedUntil: consumedOneTimeUnlock ? 0 : Number(existing.secretCodeEditUnlockedUntil || 0),
+      secretCodeUnlockTokenHash: consumedOneTimeUnlock ? '' : existing.secretCodeUnlockTokenHash || '',
+      secretCodeUnlockPendingUntil: consumedOneTimeUnlock ? 0 : Number(existing.secretCodeUnlockPendingUntil || 0),
     };
 
     await saveConfig(nextConfig);
     await appendLog({
-      event: 'CONFIG_UPDATED',
+      event: consumedOneTimeUnlock ? 'SECRET_CODE_CHANGED' : 'CONFIG_UPDATED',
       loginEmail: req.user?.email || 'Admin',
       ip: req.ip || 'unknown',
       enabled: nextConfig.enabled,
       emailCount: nextEmails.length,
       phoneCount: nextPhones.length,
     });
+
+    // Notify approver email(s) automatically when the 1-time Secret Code / Approver Email change completes & re-locks
+    if (consumedOneTimeUnlock) {
+      try {
+        const transporter = createSmtpTransporter(nextConfig);
+        if (transporter) {
+          const slTime = new Date().toLocaleString('en-LK', { timeZone: 'Asia/Colombo' });
+          const recipients = Array.from(new Set([approverEmail, incomingApproverEmail].filter(Boolean)));
+          const changeSummary = wantsChangeApproverEmail
+            ? `Official Approver Email updated to <strong>${incomingApproverEmail}</strong>${wantsNewSecretCode ? ' & Secret Admin Access Code changed' : ''}.`
+            : 'Secret Admin Access Code edit has been completed.';
+          for (const toAddr of recipients) {
+            await transporter.sendMail({
+              from: `"${nextConfig.smtpFromName || 'TECHLA Admin Security'}" <${nextConfig.smtpUser}>`,
+              to: toAddr,
+              subject: '[TECHLA Security] ✅ Secret Code Security Updated (Auto-Relocked)',
+              text: `TECHLA.LK Security Notice: The approved 1-time edit completed at ${slTime} (IP: ${req.ip || 'unknown'}). Official Approver Email: ${incomingApproverEmail}. The lock is now automatically back ON.`,
+              html: `
+                <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;background:#071126;color:#f8fafc;border-radius:16px;overflow:hidden;border:1px solid #10b981;">
+                  <div style="background:linear-gradient(135deg,#059669,#0d9488);padding:20px 24px;">
+                    <div style="font-size:18px;font-weight:900;color:#fff;">TECHLA.LK — SECURITY UPDATED</div>
+                    <div style="font-size:12px;color:#d1fae5;margin-top:4px;">1-Time Edit Completed & Automatically Re-Locked</div>
+                  </div>
+                  <div style="padding:24px;font-size:13px;color:#cbd5e1;">
+                    <p style="margin:0 0 12px;">${changeSummary} The edit lock is now <strong>back ON 🔒</strong>.</p>
+                    <p style="margin:4px 0;color:#94a3b8;"><strong>Official Approver Email:</strong> ${incomingApproverEmail}</p>
+                    <p style="margin:4px 0;color:#94a3b8;"><strong>Time (Sri Lanka):</strong> ${slTime}</p>
+                    <p style="margin:4px 0;color:#94a3b8;"><strong>IP Address:</strong> ${req.ip || 'Unknown'}</p>
+                  </div>
+                </div>
+              `,
+            });
+          }
+        }
+      } catch (notifyErr) {
+        console.warn('[2FA] Secret code updated confirmation email warning:', notifyErr.message);
+      }
+    }
 
     // Return refreshed masked view
     return exports.get2FAConfig(req, res);
@@ -1032,5 +1154,297 @@ exports.detectTelegramChats = async (req, res) => {
   } catch (err) {
     console.error('detectTelegramChats error:', err);
     res.status(500).json({ error: 'Failed to detect Telegram chats' });
+  }
+};
+
+const renderApprovalHtml = ({ title, subtitle, badgeColor, bodyHtml }) => `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${title} — TECHLA Security</title>
+</head>
+<body style="margin:0;padding:24px 16px;background:#030816;color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;">
+  <div style="width:100%;max-width:480px;background:#0b152c;border:1px solid #1e3a8a;border-radius:20px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,0.45);">
+    <div style="background:${badgeColor};padding:22px 26px;">
+      <div style="font-size:11px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;opacity:0.85;color:#ffffff;">TECHLA.LK — ADMIN SECURITY GATE</div>
+      <div style="font-size:21px;font-weight:900;color:#ffffff;margin-top:4px;">${title}</div>
+      <div style="font-size:13px;color:rgba(255,255,255,0.9);margin-top:4px;">${subtitle}</div>
+    </div>
+    <div style="padding:26px;">
+      ${bodyHtml}
+    </div>
+  </div>
+</body>
+</html>`;
+
+/**
+ * Admin-Only: Send 1-Time Edit Approval Request Email to grouptechla@gmail.com
+ */
+exports.requestSecretCodeUnlock = async (req, res) => {
+  try {
+    const config = await loadConfig();
+    const approverEmail = getSecretCodeApproverEmail(config);
+
+    if (!config.secretAdminLoginCodeHash) {
+      return res.status(400).json({
+        error: 'No Secret Admin Access Code is set yet — you can set your first code directly without approval.',
+      });
+    }
+
+    const transporter = createSmtpTransporter(config);
+    if (!transporter) {
+      return res.status(400).json({
+        error: `SMTP Email Sender is not configured yet! Configure Gmail SMTP below first so the approval request can be emailed to ${approverEmail}.`,
+      });
+    }
+
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = hashApprovalToken(rawToken);
+    const expiresAt = Date.now() + 15 * 60 * 1000; // 15 minutes
+    const slTime = new Date().toLocaleString('en-LK', { timeZone: 'Asia/Colombo' });
+    const ip = req.ip || req.headers['x-forwarded-for'] || 'unknown';
+
+    const host = req.get('host') || 'techlabackend.techla.lk';
+    const isLocal = host.includes('localhost') || host.includes('127.0.0.1');
+    const baseUrl = `${isLocal ? 'http' : 'https'}://${host}`;
+    const approveUrl = `${baseUrl}/api/auth/2fa/secret-code/approve?token=${rawToken}`;
+    const denyUrl = `${baseUrl}/api/auth/2fa/secret-code/deny?token=${rawToken}`;
+
+    await transporter.sendMail({
+      from: `"${config.smtpFromName || 'TECHLA Admin Security'}" <${config.smtpUser}>`,
+      to: approverEmail,
+      subject: '[TECHLA Security] 🔐 Approve 1-Time Secret Admin Code Edit?',
+      text: `TECHLA.LK Security Approval Request: Someone in the Admin Dashboard requested permission to edit the Secret Admin Access Code at ${slTime} (IP: ${ip}). Approve 1-Time Edit (15 min): ${approveUrl} | Deny: ${denyUrl}`,
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:540px;margin:0 auto;background:#071126;color:#f8fafc;border-radius:16px;overflow:hidden;border:1px solid #312e81;">
+          <div style="background:linear-gradient(135deg,#4f46e5,#1d4ed8);padding:22px 26px;">
+            <div style="font-size:19px;font-weight:900;letter-spacing:0.6px;color:#ffffff;">TECHLA.LK — SECRET CODE EDIT REQUEST</div>
+            <div style="font-size:12px;color:#e0e7ff;margin-top:4px;">1-Time Approval Required from ${approverEmail}</div>
+          </div>
+          <div style="padding:26px;">
+            <p style="font-size:14px;color:#e2e8f0;margin:0 0 14px;line-height:1.5;">
+              An Admin requested permission to <strong>change the Secret Admin Access Code</strong> in the TECHLA Admin Dashboard.
+            </p>
+            <div style="background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px 16px;margin-bottom:20px;font-size:12px;color:#94a3b8;">
+              <p style="margin:3px 0;"><strong style="color:#e2e8f0;">Requested By:</strong> ${req.user?.email || 'Admin'}</p>
+              <p style="margin:3px 0;"><strong style="color:#e2e8f0;">Time (Sri Lanka):</strong> ${slTime}</p>
+              <p style="margin:3px 0;"><strong style="color:#e2e8f0;">IP Address:</strong> ${ip}</p>
+              <p style="margin:3px 0;"><strong style="color:#e2e8f0;">Access Type:</strong> 1-Time Edit Only (Auto-locks after 1 change or 15 min)</p>
+            </div>
+            <div style="text-align:center;margin:22px 0 14px;">
+              <a href="${approveUrl}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-weight:900;font-size:14px;padding:14px 26px;border-radius:12px;">
+                ✅ APPROVE — Enable 1-Time Edit
+              </a>
+            </div>
+            <div style="text-align:center;margin:10px 0 20px;">
+              <a href="${denyUrl}" style="display:inline-block;background:#7f1d1d;color:#fecaca;text-decoration:none;font-weight:700;font-size:12px;padding:10px 18px;border-radius:10px;">
+                ❌ Deny / Cancel Request
+              </a>
+            </div>
+            <div style="background:#451a03;color:#fde68a;padding:12px 14px;border-radius:10px;font-size:12px;line-height:1.45;">
+              ⚠️ <strong>Did not request this?</strong> Click Deny or ignore this email — the Secret Admin Access Code remains 100% LOCKED!
+            </div>
+          </div>
+        </div>
+      `,
+    });
+
+    await saveConfig({
+      ...config,
+      secretCodeUnlockTokenHash: tokenHash,
+      secretCodeUnlockPendingUntil: expiresAt,
+      secretCodeEditUnlockedUntil: 0,
+    });
+
+    await appendLog({
+      event: 'SECRET_CODE_UNLOCK_REQUESTED',
+      loginEmail: req.user?.email || 'Admin',
+      ip,
+      approverEmail,
+    });
+
+    res.json({
+      message: `📩 Approval email sent to ${approverEmail}! Open that email and click "Approve — Enable 1-Time Edit" to unlock this box for 1 edit.`,
+      approverEmail,
+      secretCodeApprovalPending: true,
+      secretCodeApprovalPendingUntil: expiresAt,
+    });
+  } catch (err) {
+    console.error('requestSecretCodeUnlock error:', err);
+    res.status(500).json({ error: `Failed to send approval email: ${err.message}` });
+  }
+};
+
+/**
+ * Public (Token-Protected): Render Branded Confirmation Page (prevents email link scanners from auto-approving)
+ */
+exports.renderSecretCodeApprovalPage = async (req, res) => {
+  try {
+    const rawToken = String(req.query.token || '').trim();
+    const isDenyView = req.path.includes('/deny');
+
+    if (!/^[a-f0-9]{64}$/.test(rawToken)) {
+      return res.status(400).send(
+        renderApprovalHtml({
+          title: 'Invalid Approval Link',
+          subtitle: 'This link is malformed or incomplete.',
+          badgeColor: 'linear-gradient(135deg,#be123c,#9f1239)',
+          bodyHtml: `<p style="font-size:14px;color:#cbd5e1;line-height:1.6;">Please return to the TECHLA Admin Dashboard and request a fresh 1-time edit approval email.</p>`,
+        })
+      );
+    }
+
+    const config = await loadConfig();
+    const approverEmail = getSecretCodeApproverEmail(config);
+    const valid =
+      Boolean(config.secretCodeUnlockTokenHash) &&
+      Number(config.secretCodeUnlockPendingUntil || 0) > Date.now() &&
+      config.secretCodeUnlockTokenHash === hashApprovalToken(rawToken);
+
+    if (!valid) {
+      return res.status(410).send(
+        renderApprovalHtml({
+          title: 'Link Expired or Already Used',
+          subtitle: '1-Time approval links expire after 15 minutes or a single use.',
+          badgeColor: 'linear-gradient(135deg,#b45309,#92400e)',
+          bodyHtml: `<p style="font-size:14px;color:#cbd5e1;line-height:1.6;">If you still need to change the Secret Admin Access Code, go to <strong>techla.lk/admin → 🛡️ 2FA Security</strong> and send a new approval email.</p>`,
+        })
+      );
+    }
+
+    const minsLeft = Math.max(1, Math.ceil((Number(config.secretCodeUnlockPendingUntil) - Date.now()) / 60000));
+
+    return res.send(
+      renderApprovalHtml({
+        title: isDenyView ? 'Deny Secret Code Edit?' : 'Approve 1-Time Secret Code Edit?',
+        subtitle: `Company Approver: ${approverEmail} • Expires in ~${minsLeft} min`,
+        badgeColor: isDenyView
+          ? 'linear-gradient(135deg,#be123c,#9f1239)'
+          : 'linear-gradient(135deg,#4f46e5,#1d4ed8)',
+        bodyHtml: `
+          <p style="font-size:14px;color:#cbd5e1;line-height:1.6;margin-top:0;">
+            Confirming below will <strong>unlock the Secret Admin Access Code box for 1 single edit</strong> (valid for 15 minutes). As soon as the new code is saved, it will <strong>automatically re-lock 🔒</strong>.
+          </p>
+          <form method="POST" action="/api/auth/2fa/secret-code/approve" style="margin-top:20px;">
+            <input type="hidden" name="token" value="${rawToken}" />
+            <button type="submit" name="decision" value="approve" style="width:100%;padding:14px 18px;border:none;border-radius:12px;background:#059669;color:#ffffff;font-size:15px;font-weight:900;cursor:pointer;margin-bottom:10px;">
+              ✅ Confirm & Enable 1-Time Edit
+            </button>
+            <button type="submit" name="decision" value="deny" style="width:100%;padding:12px 18px;border:1px solid #ef4444;border-radius:12px;background:rgba(127,29,29,0.5);color:#fecaca;font-size:13px;font-weight:800;cursor:pointer;">
+              ❌ Deny & Keep Locked
+            </button>
+          </form>
+        `,
+      })
+    );
+  } catch (err) {
+    console.error('renderSecretCodeApprovalPage error:', err);
+    res.status(500).send('Unable to load approval page.');
+  }
+};
+
+/**
+ * Public (Token-Protected): Execute Approve (Unlock 1-Time Edit for 15 min) or Deny
+ */
+exports.processSecretCodeApproval = async (req, res) => {
+  try {
+    const rawToken = String(req.body?.token || '').trim();
+    const decision = String(req.body?.decision || '').trim().toLowerCase();
+    const ip = req.ip || req.headers['x-forwarded-for'] || 'unknown';
+
+    if (!/^[a-f0-9]{64}$/.test(rawToken)) {
+      return res.status(400).send(
+        renderApprovalHtml({
+          title: 'Invalid Token',
+          subtitle: 'Approval request could not be verified.',
+          badgeColor: 'linear-gradient(135deg,#be123c,#9f1239)',
+          bodyHtml: `<p style="font-size:14px;color:#cbd5e1;">Please request a new approval email from the Admin Dashboard.</p>`,
+        })
+      );
+    }
+
+    const config = await loadConfig();
+    const approverEmail = getSecretCodeApproverEmail(config);
+    const valid =
+      Boolean(config.secretCodeUnlockTokenHash) &&
+      Number(config.secretCodeUnlockPendingUntil || 0) > Date.now() &&
+      config.secretCodeUnlockTokenHash === hashApprovalToken(rawToken);
+
+    if (!valid) {
+      return res.status(410).send(
+        renderApprovalHtml({
+          title: 'Link Expired or Already Used',
+          subtitle: 'This approval request is no longer active.',
+          badgeColor: 'linear-gradient(135deg,#b45309,#92400e)',
+          bodyHtml: `<p style="font-size:14px;color:#cbd5e1;">Request a fresh email from <strong>techla.lk/admin → 🛡️ 2FA Security</strong>.</p>`,
+        })
+      );
+    }
+
+    if (decision === 'deny') {
+      await saveConfig({
+        ...config,
+        secretCodeUnlockTokenHash: '',
+        secretCodeUnlockPendingUntil: 0,
+        secretCodeEditUnlockedUntil: 0,
+      });
+      await appendLog({
+        event: 'SECRET_CODE_UNLOCK_DENIED',
+        loginEmail: approverEmail,
+        ip,
+      });
+      return res.send(
+        renderApprovalHtml({
+          title: 'Request Denied — Stayed Locked 🔒',
+          subtitle: 'The Secret Admin Access Code remains locked.',
+          badgeColor: 'linear-gradient(135deg,#be123c,#9f1239)',
+          bodyHtml: `
+            <p style="font-size:14px;color:#cbd5e1;line-height:1.6;margin-top:0;">
+              Good catch! The unlock request has been cancelled and the Secret Admin Access Code cannot be changed.
+            </p>
+          `,
+        })
+      );
+    }
+
+    // APPROVE — Unlock for 15 minutes OR 1 single edit!
+    const unlockUntil = Date.now() + 15 * 60 * 1000;
+    await saveConfig({
+      ...config,
+      secretCodeUnlockTokenHash: '',
+      secretCodeUnlockPendingUntil: 0,
+      secretCodeEditUnlockedUntil: unlockUntil,
+    });
+
+    await appendLog({
+      event: 'SECRET_CODE_UNLOCK_APPROVED',
+      loginEmail: approverEmail,
+      ip,
+    });
+
+    return res.send(
+      renderApprovalHtml({
+        title: '1-Time Edit Approved! 🔓',
+        subtitle: 'Secret Admin Access Code box is now UNLOCKED for 1 edit (15 min).',
+        badgeColor: 'linear-gradient(135deg,#059669,#0d9488)',
+        bodyHtml: `
+          <p style="font-size:14px;color:#cbd5e1;line-height:1.6;margin-top:0;">
+            You can now switch back to your <strong>TECHLA Admin Dashboard → 🛡️ 2FA Security</strong> tab — the Secret Code box will unlock automatically so you can enter your new Secret Code once.
+          </p>
+          <p style="font-size:12px;color:#94a3b8;line-height:1.5;">
+            🔒 As soon as you click <strong>Update Code</strong> (or after 15 minutes), it will automatically re-lock!
+          </p>
+          <div style="margin-top:20px;text-align:center;">
+            <a href="https://techla.lk/admin" style="display:inline-block;padding:12px 22px;border-radius:12px;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:800;font-size:13px;">
+              Open TECHLA Admin Dashboard →
+            </a>
+          </div>
+        `,
+      })
+    );
+  } catch (err) {
+    console.error('processSecretCodeApproval error:', err);
+    res.status(500).send('Approval action failed.');
   }
 };

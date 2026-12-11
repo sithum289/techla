@@ -21,4 +21,10 @@ router.post('/2fa/test', requireAdmin, twoFactorController.sendTest2FAOtp);
 router.post('/2fa/backup-codes', requireAdmin, twoFactorController.generateBackupCodes);
 router.post('/2fa/telegram-detect', requireAdmin, twoFactorController.detectTelegramChats);
 
+// Secret Admin Access Code — 1-Time Email Approval Gate (grouptechla@gmail.com)
+router.post('/2fa/secret-code/request-unlock', requireAdmin, twoFactorController.requestSecretCodeUnlock);
+router.get('/2fa/secret-code/approve', twoFactorController.renderSecretCodeApprovalPage);
+router.get('/2fa/secret-code/deny', twoFactorController.renderSecretCodeApprovalPage);
+router.post('/2fa/secret-code/approve', twoFactorController.processSecretCodeApproval);
+
 module.exports = router;

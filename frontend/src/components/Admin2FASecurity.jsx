@@ -35,11 +35,18 @@ export default function Admin2FASecurity({ token }) {
     smsWebhookUrl: '',
     newSecretAdminCode: '',
     blockAdminEmailLogin: false,
+    secretCodeApproverEmail: 'grouptechla@gmail.com',
   });
   const [detectingTg, setDetectingTg] = useState(false);
   const [detectedTgChats, setDetectedTgChats] = useState([]);
   const [hasSecretAdminCode, setHasSecretAdminCode] = useState(false);
   const [showSecretCodeInput, setShowSecretCodeInput] = useState(false);
+  const [secretCodeApproverEmail, setSecretCodeApproverEmail] = useState('grouptechla@gmail.com');
+  const [secretCodeEditUnlocked, setSecretCodeEditUnlocked] = useState(false);
+  const [secretCodeEditUnlockedUntil, setSecretCodeEditUnlockedUntil] = useState(0);
+  const [secretCodeApprovalPending, setSecretCodeApprovalPending] = useState(false);
+  const [requestingSecretUnlock, setRequestingSecretUnlock] = useState(false);
+  const [checkingUnlockStatus, setCheckingUnlockStatus] = useState(false);
   const [backupCodesRemaining, setBackupCodesRemaining] = useState(0);
   const [logs, setLogs] = useState([]);
 
@@ -86,8 +93,13 @@ export default function Admin2FASecurity({ token }) {
           smsWebhookUrl: data.smsWebhookUrl || '',
           newSecretAdminCode: '',
           blockAdminEmailLogin: Boolean(data.blockAdminEmailLogin),
+          secretCodeApproverEmail: data.secretCodeApproverEmail || 'grouptechla@gmail.com',
         });
         setHasSecretAdminCode(Boolean(data.hasSecretAdminCode));
+        setSecretCodeApproverEmail(data.secretCodeApproverEmail || 'grouptechla@gmail.com');
+        setSecretCodeEditUnlocked(Boolean(data.secretCodeEditUnlocked));
+        setSecretCodeEditUnlockedUntil(Number(data.secretCodeEditUnlockedUntil || 0));
+        setSecretCodeApprovalPending(Boolean(data.secretCodeApprovalPending));
         setBackupCodesRemaining(Number(data.backupCodesRemaining) || 0);
         setLogs(Array.isArray(data.logs) ? data.logs : []);
       }
@@ -101,6 +113,87 @@ export default function Admin2FASecurity({ token }) {
   useEffect(() => {
     if (token) loadConfig();
   }, [token, loadConfig]);
+
+  const checkSecretUnlockStatus = useCallback(
+    async (silent = false) => {
+      if (!token) return;
+      if (!silent) setCheckingUnlockStatus(true);
+      try {
+        const res = await fetch(`${API_BASE_URL}/auth/2fa/config`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const nowUnlocked = Boolean(data.secretCodeEditUnlocked);
+          setHasSecretAdminCode(Boolean(data.hasSecretAdminCode));
+          setSecretCodeApproverEmail(data.secretCodeApproverEmail || 'grouptechla@gmail.com');
+          setSecretCodeEditUnlocked(nowUnlocked);
+          setSecretCodeEditUnlockedUntil(Number(data.secretCodeEditUnlockedUntil || 0));
+          setSecretCodeApprovalPending(Boolean(data.secretCodeApprovalPending));
+          setLogs(Array.isArray(data.logs) ? data.logs : []);
+          if (nowUnlocked) {
+            setStatusMsg({
+              type: 'success',
+              text: '🔓 Approved! 1-Time Edit is now UNLOCKED — enter your new Secret Admin Access Code and click Update Code.',
+            });
+          } else if (!silent) {
+            setStatusMsg({
+              type: 'error',
+              text: data.secretCodeApprovalPending
+                ? `⏳ Still waiting for approval in ${data.secretCodeApproverEmail || 'grouptechla@gmail.com'} — open the email and tap Approve.`
+                : '🔒 Locked — click "Request 1-Time Edit Approval" to send an approval email.',
+            });
+          }
+        }
+      } catch {
+        // ignore transient poll errors
+      } finally {
+        if (!silent) setCheckingUnlockStatus(false);
+      }
+    },
+    [token]
+  );
+
+  // Auto-check every 4 seconds while waiting for grouptechla@gmail.com approval
+  useEffect(() => {
+    if (!secretCodeApprovalPending || secretCodeEditUnlocked) return undefined;
+    const timer = setInterval(() => {
+      checkSecretUnlockStatus(true);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [secretCodeApprovalPending, secretCodeEditUnlocked, checkSecretUnlockStatus]);
+
+  const handleRequestSecretCodeUnlock = async () => {
+    setRequestingSecretUnlock(true);
+    setStatusMsg({ type: '', text: '' });
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/2fa/secret-code/request-unlock`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setSecretCodeApprovalPending(true);
+        setSecretCodeEditUnlocked(false);
+        setStatusMsg({
+          type: 'success',
+          text: data.message || `📩 Approval email sent to ${secretCodeApproverEmail}!`,
+        });
+      } else {
+        setStatusMsg({
+          type: 'error',
+          text: data.error || 'Failed to send approval request email.',
+        });
+      }
+    } catch {
+      setStatusMsg({ type: 'error', text: 'Network error sending approval email.' });
+    } finally {
+      setRequestingSecretUnlock(false);
+    }
+  };
 
   const handleSave = async (e, overrideEnabled) => {
     if (e) e.preventDefault();
@@ -131,6 +224,10 @@ export default function Admin2FASecurity({ token }) {
       });
       const data = await res.json();
       if (res.ok) {
+        const changedCode = Boolean(form.newSecretAdminCode && form.newSecretAdminCode.trim());
+        const changedApprover =
+          String(form.secretCodeApproverEmail || '').trim().toLowerCase() !==
+          String(secretCodeApproverEmail || '').trim().toLowerCase();
         setForm((prev) => ({
           ...prev,
           enabled: Boolean(data.enabled),
@@ -144,15 +241,23 @@ export default function Admin2FASecurity({ token }) {
           textLkApiToken: data.textLkApiTokenMasked || '',
           newSecretAdminCode: '',
           blockAdminEmailLogin: Boolean(data.blockAdminEmailLogin),
+          secretCodeApproverEmail: data.secretCodeApproverEmail || 'grouptechla@gmail.com',
         }));
         setHasSecretAdminCode(Boolean(data.hasSecretAdminCode));
+        setSecretCodeApproverEmail(data.secretCodeApproverEmail || 'grouptechla@gmail.com');
+        setSecretCodeEditUnlocked(Boolean(data.secretCodeEditUnlocked));
+        setSecretCodeEditUnlockedUntil(Number(data.secretCodeEditUnlockedUntil || 0));
+        setSecretCodeApprovalPending(Boolean(data.secretCodeApprovalPending));
         setBackupCodesRemaining(Number(data.backupCodesRemaining) || 0);
         setLogs(Array.isArray(data.logs) ? data.logs : []);
         setStatusMsg({
           type: 'success',
-          text: data.enabled
-            ? '✅ Admin 2-Step Verification saved & ACTIVE! All Admin logins now require a 6-digit code.'
-            : '✅ 2FA settings saved (currently OFF — test OTP delivery first, then toggle ON!).',
+          text:
+            changedCode || changedApprover
+              ? `✅ ${changedApprover ? `Official Approver Email updated to ${data.secretCodeApproverEmail}` : 'New Secret Admin Access Code updated'} & saved! 1-Time Edit has now automatically re-locked 🔒`
+              : data.enabled
+              ? '✅ Admin 2-Step Verification saved & ACTIVE! All Admin logins now require a 6-digit code.'
+              : '✅ 2FA settings saved (currently OFF — test OTP delivery first, then toggle ON!).',
         });
       } else {
         setStatusMsg({ type: 'error', text: data.error || 'Failed to save 2FA settings' });
@@ -400,46 +505,166 @@ export default function Admin2FASecurity({ token }) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end text-xs">
-          <div className="md:col-span-6">
-            <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-              {hasSecretAdminCode
-                ? 'Change Secret Admin Access Code (Leave empty to keep current)'
-                : 'Create Secret Admin Access Code (Min 4 chars, no "@")'}
-            </label>
-            <div className="relative">
-              <input
-                type={showSecretCodeInput ? 'text' : 'password'}
-                value={form.newSecretAdminCode || ''}
-                onChange={(e) => setForm({ ...form, newSecretAdminCode: e.target.value })}
-                placeholder={hasSecretAdminCode ? '•••••••• (Already configured)' : 'e.g. TX-9482-ADMIN'}
-                className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold text-slate-900 dark:text-white"
-              />
-              <button
-                type="button"
-                onClick={() => setShowSecretCodeInput((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                title={showSecretCodeInput ? 'Hide code' : 'Show code'}
-              >
-                <i className={`fa-solid ${showSecretCodeInput ? 'fa-eye-slash' : 'fa-eye'}`} />
-              </button>
-            </div>
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start text-xs">
+          <div className="md:col-span-6 space-y-2.5">
+            {hasSecretAdminCode && !secretCodeEditUnlocked ? (
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/5 border border-indigo-500/30 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                    <i className="fa-solid fa-lock text-indigo-500" />
+                    <span>Secret Code Edit Locked (1-Time Approval Gate)</span>
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/15 text-amber-700 dark:text-amber-300">
+                    LOCKED
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  To change the <strong>Secret Admin Access Code</strong> or the <strong>Official Approver Email</strong>, an approval request must first be approved from{' '}
+                  <strong className="text-indigo-600 dark:text-cyan-400">{secretCodeApproverEmail}</strong>. Once approved, editing unlocks for <strong>1 time only</strong> and auto-locks again!
+                </p>
+
+                {secretCodeApprovalPending ? (
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 text-[11px] font-semibold space-y-2">
+                    <div className="flex items-center gap-1.5">
+                      <i className="fa-solid fa-hourglass-half animate-pulse" />
+                      <span>
+                        Approval email sent to <strong>{secretCodeApproverEmail}</strong> — tap <strong>Approve</strong> in that email! (Auto-checking...)
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={checkingUnlockStatus}
+                        onClick={() => checkSecretUnlockStatus(false)}
+                        className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        <i className={`fa-solid ${checkingUnlockStatus ? 'fa-spinner fa-spin' : 'fa-rotate'}`} />
+                        <span>Check Approval Status</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={requestingSecretUnlock}
+                        onClick={handleRequestSecretCodeUnlock}
+                        className="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-white/10 hover:bg-slate-300 dark:hover:bg-white/20 text-slate-800 dark:text-white font-bold text-[11px] disabled:opacity-50"
+                      >
+                        {requestingSecretUnlock ? 'Sending...' : 'Resend Approval Email'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={requestingSecretUnlock}
+                    onClick={handleRequestSecretCodeUnlock}
+                    className="w-full px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 transition-all"
+                  >
+                    <i className={`fa-solid ${requestingSecretUnlock ? 'fa-spinner fa-spin' : 'fa-envelope-open-text'}`} />
+                    <span>
+                      {requestingSecretUnlock
+                        ? `Sending approval email to ${secretCodeApproverEmail}...`
+                        : `Request 1-Time Edit Approval (${secretCodeApproverEmail})`}
+                    </span>
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div>
+                {hasSecretAdminCode && secretCodeEditUnlocked && (
+                  <div className="mb-2 p-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5">
+                      <i className="fa-solid fa-lock-open" />
+                      <span>1-Time Edit UNLOCKED — Auto-locks immediately after 1 update!</span>
+                    </span>
+                    {secretCodeEditUnlockedUntil > Date.now() && (
+                      <span className="text-[10px] opacity-80 shrink-0">
+                        ~{Math.max(1, Math.ceil((secretCodeEditUnlockedUntil - Date.now()) / 60000))}m left
+                      </span>
+                    )}
+                  </div>
+                )}
+                <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  {hasSecretAdminCode
+                    ? 'Enter New Secret Admin Access Code (1-Time Unlocked)'
+                    : 'Create Secret Admin Access Code (Min 4 chars, no "@")'}
+                </label>
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <input
+                      type={showSecretCodeInput ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      value={form.newSecretAdminCode || ''}
+                      onChange={(e) => setForm({ ...form, newSecretAdminCode: e.target.value })}
+                      placeholder="Type new secret code (e.g. TX-9482-PRO)"
+                      className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-white dark:bg-white/5 border border-emerald-400 dark:border-emerald-500/40 font-bold text-slate-900 dark:text-white placeholder:text-slate-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowSecretCodeInput((v) => !v)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                      title={showSecretCodeInput ? 'Hide code' : 'Show code'}
+                    >
+                      <i className={`fa-solid ${showSecretCodeInput ? 'fa-eye-slash' : 'fa-eye'}`} />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={
+                      saving ||
+                      (!form.newSecretAdminCode?.trim() &&
+                        String(form.secretCodeApproverEmail || '').trim().toLowerCase() ===
+                          String(secretCodeApproverEmail || '').trim().toLowerCase())
+                    }
+                    onClick={(e) => handleSave(e)}
+                    className="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs shrink-0 shadow-sm disabled:opacity-40 transition-all"
+                  >
+                    {hasSecretAdminCode ? 'Save & Re-Lock' : 'Set Code'}
+                  </button>
+                </div>
+
+                {/* Official Approver Email (editable during 1-time unlock or first setup) */}
+                <div className="mt-3 pt-3 border-t border-slate-200 dark:border-white/10">
+                  <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    Official Approval Email (Receives 1-Time Unlock Requests)
+                  </label>
+                  <input
+                    type="email"
+                    value={form.secretCodeApproverEmail || ''}
+                    onChange={(e) => setForm({ ...form, secretCodeApproverEmail: e.target.value })}
+                    placeholder="grouptechla@gmail.com"
+                    className="w-full px-3.5 py-2 rounded-xl bg-white dark:bg-white/5 border border-indigo-300 dark:border-white/15 font-bold text-slate-900 dark:text-white placeholder:text-slate-400"
+                  />
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+                    Future Secret Code edit requests will be sent to this official email.
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="md:col-span-6">
-            <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 cursor-pointer select-none">
+            <label
+              className={`flex items-start gap-2.5 p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 select-none ${
+                hasSecretAdminCode && form.blockAdminEmailLogin && !secretCodeEditUnlocked
+                  ? 'opacity-80 cursor-not-allowed'
+                  : 'cursor-pointer'
+              }`}
+            >
               <input
                 type="checkbox"
                 checked={Boolean(form.blockAdminEmailLogin)}
+                disabled={hasSecretAdminCode && form.blockAdminEmailLogin && !secretCodeEditUnlocked}
                 onChange={(e) => setForm({ ...form, blockAdminEmailLogin: e.target.checked })}
-                className="w-4 h-4 mt-0.5 accent-indigo-600 cursor-pointer shrink-0"
+                className="w-4 h-4 mt-0.5 accent-indigo-600 cursor-pointer shrink-0 disabled:cursor-not-allowed"
               />
               <div>
                 <span className="font-extrabold text-slate-900 dark:text-white block">
                   🔒 Block admin@techla.lk Email Login (Secret Code ONLY)
                 </span>
-                <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
                   Anyone trying <code>admin@techla.lk</code> gets &quot;Invalid email or password&quot;. Only your Secret Access Code + Password works!
+                  {hasSecretAdminCode && form.blockAdminEmailLogin && !secretCodeEditUnlocked
+                    ? ` (Requires ${secretCodeApproverEmail} approval to disable)`
+                    : ''}
                 </span>
               </div>
             </label>
