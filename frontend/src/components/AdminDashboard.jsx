@@ -8,6 +8,7 @@ import { isPositiveNumber, isNonNegativeInt, isValidPassword } from '../utils/va
 import { invalidateClientCache } from '../utils/storeCache';
 import QuotationModal from './QuotationModal';
 import AdminMarketingHub from './AdminMarketingHub';
+import Admin2FASecurity from './Admin2FASecurity';
 import { compressAndOptimizeImage } from '../utils/imageOptimizer';
 import { parsePhoneNumbers, joinPhoneList } from '../utils/phoneHelpers';
 
@@ -1177,6 +1178,19 @@ export default function AdminDashboard() {
             >
               <i className="fa-solid fa-bullhorn" />
               <span>AI Marketing</span>
+            </button>
+
+            {/* DEDICATED ADMIN 2-STEP VERIFICATION (2FA) SECURITY TAB */}
+            <button
+              onClick={() => setActiveTab('security2fa')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+                activeTab === 'security2fa'
+                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/20'
+                  : 'bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+              }`}
+            >
+              <i className="fa-solid fa-shield-halved" />
+              <span>2FA Security</span>
             </button>
 
             {/* NEW SETTINGS & SECURITY TAB */}
@@ -3585,6 +3599,11 @@ export default function AdminDashboard() {
         {/* ==================== TAB: AI DIGITAL MARKETING HUB (FB / IG / TIKTOK) ==================== */}
         {activeTab === 'marketing' && (
           <AdminMarketingHub token={token} products={products} storeCards={storeCards} />
+        )}
+
+        {/* ==================== TAB: ADMIN 2-STEP VERIFICATION (2FA) ==================== */}
+        {activeTab === 'security2fa' && (
+          <Admin2FASecurity token={token} />
         )}
 
         {/* ==================== TAB 4: SENSE.LK STYLE QUOTATION BUILDER ==================== */}

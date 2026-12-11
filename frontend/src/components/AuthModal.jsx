@@ -12,7 +12,15 @@ import {
 const GOOGLE_CLIENT_ID = '996050949395-spfcg1ku7llkdcpo1favluca81tn5liu.apps.googleusercontent.com';
 
 export default function AuthModal() {
-  const { isAuthModalOpen, setIsAuthModalOpen, login, register, loginWithGoogle } = useAuth();
+  const {
+    isAuthModalOpen,
+    setIsAuthModalOpen,
+    login,
+    register,
+    loginWithGoogle,
+    verifyAdmin2FA,
+    resendAdmin2FA,
+  } = useAuth();
   const navigate = useNavigate();
   const [isRegister, setIsRegister] = useState(false);
   const [email, setEmail] = useState('');
@@ -20,19 +28,54 @@ export default function AuthModal() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
   const [loading, setLoading] = useState(false);
+  const [twoFactorChallenge, setTwoFactorChallenge] = useState(null);
+  const [otpCode, setOtpCode] = useState('');
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const googleBtnRef = useRef(null);
+
+  // Reset 2FA state whenever modal closes
+  useEffect(() => {
+    if (!isAuthModalOpen) {
+      setTwoFactorChallenge(null);
+      setOtpCode('');
+      setError('');
+      setInfoMsg('');
+      setSecondsLeft(0);
+      setResendCooldown(0);
+    }
+  }, [isAuthModalOpen]);
+
+  // Live countdown timer for 2FA code expiry & resend cooldown
+  useEffect(() => {
+    if (!twoFactorChallenge) return;
+    const interval = setInterval(() => {
+      setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [twoFactorChallenge]);
 
   // Initialize Official Google One-Tap / Button
   useEffect(() => {
-    if (!isAuthModalOpen) return;
+    if (!isAuthModalOpen || twoFactorChallenge) return;
 
     const handleGoogleResponse = async (response) => {
       try {
         setError('');
+        setInfoMsg('');
         setLoading(true);
-        const loggedUser = await loginWithGoogle(response.credential);
-        if (loggedUser && loggedUser.role === 'ADMIN') {
+        const result = await loginWithGoogle(response.credential);
+        if (result && result.requires2FA) {
+          setTwoFactorChallenge(result);
+          setSecondsLeft(Number(result.expiresInSeconds) || 300);
+          setResendCooldown(30);
+          setInfoMsg(result.message || 'Enter the 6-digit verification code sent to Admin phones & emails.');
+          return;
+        }
+        if (result && result.role === 'ADMIN') {
           navigate('/admin');
         }
       } catch (err) {
@@ -74,7 +117,7 @@ export default function AuthModal() {
       }, 300);
       return () => clearInterval(timer);
     }
-  }, [isAuthModalOpen, isRegister]);
+  }, [isAuthModalOpen, isRegister, twoFactorChallenge]);
 
   if (!isAuthModalOpen) return null;
 
@@ -112,8 +155,16 @@ export default function AuthModal() {
       if (isRegister) {
         await register(cleanEmail, password, name.trim(), cleanPhone(phone));
       } else {
-        const loggedUser = await login(cleanEmail, password);
-        if (loggedUser && loggedUser.role === 'ADMIN') {
+        const result = await login(cleanEmail, password);
+        if (result && result.requires2FA) {
+          setTwoFactorChallenge(result);
+          setSecondsLeft(Number(result.expiresInSeconds) || 300);
+          setResendCooldown(30);
+          setOtpCode('');
+          setInfoMsg(result.message || 'Enter the 6-digit verification code sent to Admin phones & emails.');
+          return;
+        }
+        if (result && result.role === 'ADMIN') {
           navigate('/admin');
         }
       }
@@ -122,6 +173,50 @@ export default function AuthModal() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    if (!twoFactorChallenge?.challengeId) return;
+    const cleaned = otpCode.trim();
+    if (cleaned.length < 6) {
+      setError('Please enter the 6-digit verification code (or 8-character Backup Code).');
+      return;
+    }
+    setError('');
+    setLoading(true);
+    try {
+      const loggedUser = await verifyAdmin2FA(twoFactorChallenge.challengeId, cleaned);
+      if (loggedUser && loggedUser.role === 'ADMIN') {
+        navigate('/admin');
+      }
+    } catch (err) {
+      setError(err.message || 'Invalid verification code');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (!twoFactorChallenge?.challengeId || resendCooldown > 0) return;
+    setError('');
+    setLoading(true);
+    try {
+      const res = await resendAdmin2FA(twoFactorChallenge.challengeId);
+      setSecondsLeft(Number(res.expiresInSeconds) || 300);
+      setResendCooldown(30);
+      setInfoMsg(res.message || 'New verification code sent to Admin emails & phone numbers.');
+    } catch (err) {
+      setError(err.message || 'Could not resend code');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const formatCountdown = (sec) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${String(s).padStart(2, '0')}`;
   };
 
   return (
@@ -140,14 +235,24 @@ export default function AuthModal() {
         </button>
 
         <div className="text-center mb-6">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-techla-500/10 dark:bg-techla-500/20 text-techla-600 dark:text-cyan-400 flex items-center justify-center text-xl mb-3">
-            <i className={isRegister ? "fa-solid fa-user-plus" : "fa-solid fa-lock"} />
+          <div className={`w-12 h-12 mx-auto rounded-2xl flex items-center justify-center text-xl mb-3 ${
+            twoFactorChallenge
+              ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+              : 'bg-techla-500/10 dark:bg-techla-500/20 text-techla-600 dark:text-cyan-400'
+          }`}>
+            <i className={twoFactorChallenge ? 'fa-solid fa-shield-halved' : isRegister ? 'fa-solid fa-user-plus' : 'fa-solid fa-lock'} />
           </div>
           <h3 className="text-2xl font-black text-slate-900 dark:text-white font-heading">
-            {isRegister ? 'Create an Account' : 'Welcome Back'}
+            {twoFactorChallenge
+              ? 'Admin 2-Step Verification'
+              : isRegister
+              ? 'Create an Account'
+              : 'Welcome Back'}
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            {isRegister
+            {twoFactorChallenge
+              ? 'Confirm the 6-digit security code sent to Admin phones & emails'
+              : isRegister
               ? 'Join Techla for orders & warranty tracking'
               : 'Log in to manage orders or access Admin Panel'}
           </p>
@@ -159,6 +264,89 @@ export default function AuthModal() {
           </div>
         )}
 
+        {twoFactorChallenge ? (
+          <form onSubmit={handleVerifyOtp} className="space-y-4">
+            {infoMsg && (
+              <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs leading-relaxed">
+                {infoMsg}
+              </div>
+            )}
+
+            {/* Show masked channels notified */}
+            <div className="p-3 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-[11px] space-y-1.5">
+              <div className="font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Security Code Sent To:
+              </div>
+              {(twoFactorChallenge.maskedEmails || []).length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-slate-700 dark:text-slate-200">
+                  <i className="fa-solid fa-envelope text-techla-500" />
+                  <span className="font-semibold">{twoFactorChallenge.maskedEmails.join(', ')}</span>
+                </div>
+              )}
+              {(twoFactorChallenge.maskedPhones || []).length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-slate-700 dark:text-slate-200">
+                  <i className="fa-solid fa-mobile-screen text-emerald-500" />
+                  <span className="font-semibold">{twoFactorChallenge.maskedPhones.join(', ')}</span>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                  6-Digit Code (or Backup Code)
+                </label>
+                <span className={`text-[11px] font-bold ${secondsLeft > 30 ? 'text-techla-600 dark:text-cyan-400' : 'text-rose-500'}`}>
+                  {secondsLeft > 0 ? `Expires in ${formatCountdown(secondsLeft)}` : 'Code expired'}
+                </span>
+              </div>
+              <input
+                type="text"
+                autoFocus
+                required
+                maxLength={12}
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.toUpperCase())}
+                placeholder="123456"
+                className="w-full px-4 py-3.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-300 dark:border-white/15 text-center text-2xl font-black tracking-[0.35em] font-tech text-slate-900 dark:text-white focus:outline-none focus:border-techla-500"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading || secondsLeft === 0}
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-extrabold text-sm shadow-lg shadow-emerald-500/25 transition-all active:scale-95 disabled:opacity-50"
+            >
+              {loading ? 'Verifying...' : 'Verify & Open Admin Panel'}
+            </button>
+
+            <div className="flex items-center justify-between text-xs pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setTwoFactorChallenge(null);
+                  setOtpCode('');
+                  setError('');
+                  setInfoMsg('');
+                }}
+                className="font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white flex items-center gap-1"
+              >
+                <i className="fa-solid fa-arrow-left text-[10px]" />
+                <span>Back</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={loading || resendCooldown > 0}
+                onClick={handleResendOtp}
+                className="font-bold text-techla-600 dark:text-cyan-400 hover:underline disabled:opacity-50"
+              >
+                {resendCooldown > 0 ? `Resend Code (${resendCooldown}s)` : 'Resend Code'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
         <form onSubmit={handleSubmit} className="space-y-4">
           {isRegister && (
             <>
@@ -274,6 +462,8 @@ export default function AuthModal() {
             </p>
           )}
         </div>
+          </>
+        )}
       </div>
     </div>
   );

@@ -1,0 +1,854 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { API_BASE_URL } from '../constants/api';
+
+export default function Admin2FASecurity({ token }) {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [generatingBackup, setGeneratingBackup] = useState(false);
+  const [statusMsg, setStatusMsg] = useState({ type: '', text: '' });
+  const [testResult, setTestResult] = useState(null);
+  const [freshBackupCodes, setFreshBackupCodes] = useState([]);
+  const [copiedBackup, setCopiedBackup] = useState(false);
+
+  const [form, setForm] = useState({
+    enabled: false,
+    codeExpiryMinutes: 5,
+    adminEmails: [''],
+    adminPhones: [
+      { label: 'Admin 1', phone: '', callMeBotKey: '' },
+      { label: 'Admin 2', phone: '', callMeBotKey: '' },
+    ],
+    smtpHost: 'smtp.gmail.com',
+    smtpPort: 465,
+    smtpSecure: true,
+    smtpUser: '',
+    smtpPass: '',
+    smtpFromName: 'TECHLA Admin Security',
+    smsProvider: 'none',
+    notifyUserId: '',
+    notifyApiKey: '',
+    notifySenderId: 'NotifyDEMO',
+    textLkApiToken: '',
+    textLkSenderId: 'TECHLA',
+    smsWebhookUrl: '',
+  });
+  const [backupCodesRemaining, setBackupCodesRemaining] = useState(0);
+  const [logs, setLogs] = useState([]);
+
+  const loadConfig = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/2fa/config`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setForm({
+          enabled: Boolean(data.enabled),
+          codeExpiryMinutes: Number(data.codeExpiryMinutes) || 5,
+          adminEmails:
+            Array.isArray(data.adminEmails) && data.adminEmails.length > 0
+              ? data.adminEmails
+              : [''],
+          adminPhones:
+            Array.isArray(data.adminPhones) && data.adminPhones.length > 0
+              ? data.adminPhones.map((p, idx) => ({
+                  label: p.label || `Admin ${idx + 1}`,
+                  phone: p.phone || '',
+                  callMeBotKey: p.callMeBotKey || '',
+                }))
+              : [
+                  { label: 'Admin 1', phone: '', callMeBotKey: '' },
+                  { label: 'Admin 2', phone: '', callMeBotKey: '' },
+                ],
+          smtpHost: data.smtpHost || 'smtp.gmail.com',
+          smtpPort: Number(data.smtpPort) || 465,
+          smtpSecure: data.smtpSecure !== undefined ? Boolean(data.smtpSecure) : true,
+          smtpUser: data.smtpUser || '',
+          smtpPass: data.smtpPassMasked || '',
+          smtpFromName: data.smtpFromName || 'TECHLA Admin Security',
+          smsProvider: data.smsProvider || 'none',
+          notifyUserId: data.notifyUserId || '',
+          notifyApiKey: data.notifyApiKeyMasked || '',
+          notifySenderId: data.notifySenderId || 'NotifyDEMO',
+          textLkApiToken: data.textLkApiTokenMasked || '',
+          textLkSenderId: data.textLkSenderId || 'TECHLA',
+          smsWebhookUrl: data.smsWebhookUrl || '',
+        });
+        setBackupCodesRemaining(Number(data.backupCodesRemaining) || 0);
+        setLogs(Array.isArray(data.logs) ? data.logs : []);
+      }
+    } catch (err) {
+      console.error('Failed to fetch 2FA config:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (token) loadConfig();
+  }, [token, loadConfig]);
+
+  const handleSave = async (e, overrideEnabled) => {
+    if (e) e.preventDefault();
+    setSaving(true);
+    setStatusMsg({ type: '', text: '' });
+    try {
+      const payload = {
+        ...form,
+        enabled: overrideEnabled !== undefined ? overrideEnabled : form.enabled,
+        adminEmails: form.adminEmails.map((em) => em.trim()).filter(Boolean),
+        adminPhones: form.adminPhones
+          .map((p, idx) => ({
+            label: (p.label || `Admin ${idx + 1}`).trim(),
+            phone: (p.phone || '').trim(),
+            callMeBotKey: (p.callMeBotKey || '').trim(),
+          }))
+          .filter((p) => p.phone),
+      };
+
+      const res = await fetch(`${API_BASE_URL}/auth/2fa/config`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setForm((prev) => ({
+          ...prev,
+          enabled: Boolean(data.enabled),
+          adminEmails: data.adminEmails?.length ? data.adminEmails : [''],
+          adminPhones: data.adminPhones?.length
+            ? data.adminPhones
+            : [{ label: 'Admin 1', phone: '', callMeBotKey: '' }],
+          smtpPass: data.smtpPassMasked || '',
+          notifyApiKey: data.notifyApiKeyMasked || '',
+          textLkApiToken: data.textLkApiTokenMasked || '',
+        }));
+        setBackupCodesRemaining(Number(data.backupCodesRemaining) || 0);
+        setLogs(Array.isArray(data.logs) ? data.logs : []);
+        setStatusMsg({
+          type: 'success',
+          text: data.enabled
+            ? '✅ Admin 2-Step Verification saved & ACTIVE! All Admin logins now require a 6-digit code.'
+            : '✅ 2FA settings saved (currently OFF — test OTP delivery first, then toggle ON!).',
+        });
+      } else {
+        setStatusMsg({ type: 'error', text: data.error || 'Failed to save 2FA settings' });
+      }
+    } catch {
+      setStatusMsg({ type: 'error', text: 'Network error saving 2FA settings.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSendTestOtp = async () => {
+    setTesting(true);
+    setTestResult(null);
+    setStatusMsg({ type: '', text: '' });
+    try {
+      // Save current form first (keeping current enabled state) so test uses latest emails/phones/SMTP
+      const savePayload = {
+        ...form,
+        adminEmails: form.adminEmails.map((em) => em.trim()).filter(Boolean),
+        adminPhones: form.adminPhones
+          .map((p, idx) => ({
+            label: (p.label || `Admin ${idx + 1}`).trim(),
+            phone: (p.phone || '').trim(),
+            callMeBotKey: (p.callMeBotKey || '').trim(),
+          }))
+          .filter((p) => p.phone),
+      };
+      const saveRes = await fetch(`${API_BASE_URL}/auth/2fa/config`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(savePayload),
+      });
+      if (!saveRes.ok) {
+        const errData = await saveRes.json().catch(() => ({}));
+        setStatusMsg({ type: 'error', text: errData.error || 'Save settings before testing.' });
+        return;
+      }
+
+      const res = await fetch(`${API_BASE_URL}/auth/2fa/test`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setTestResult(data);
+        setStatusMsg({
+          type: data.totalSent > 0 ? 'success' : 'error',
+          text: data.message,
+        });
+      } else {
+        setStatusMsg({ type: 'error', text: data.error || 'Test OTP failed' });
+      }
+    } catch {
+      setStatusMsg({ type: 'error', text: 'Network error sending test OTP.' });
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  const handleGenerateBackupCodes = async () => {
+    if (
+      backupCodesRemaining > 0 &&
+      !window.confirm('Generate 6 new Emergency Backup Codes? Previous unused backup codes will stop working.')
+    ) {
+      return;
+    }
+    setGeneratingBackup(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/2fa/backup-codes`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setFreshBackupCodes(Array.isArray(data.codes) ? data.codes : []);
+        setBackupCodesRemaining(Number(data.backupCodesRemaining) || 6);
+        setStatusMsg({ type: 'success', text: `🔑 ${data.message}` });
+      } else {
+        setStatusMsg({ type: 'error', text: data.error || 'Failed to generate backup codes' });
+      }
+    } finally {
+      setGeneratingBackup(false);
+    }
+  };
+
+  const applySmtpPreset = (preset) => {
+    if (preset === 'gmail') {
+      setForm((prev) => ({
+        ...prev,
+        smtpHost: 'smtp.gmail.com',
+        smtpPort: 465,
+        smtpSecure: true,
+      }));
+    } else if (preset === 'cpanel') {
+      setForm((prev) => ({
+        ...prev,
+        smtpHost: 'mail.techla.lk',
+        smtpPort: 465,
+        smtpSecure: true,
+      }));
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="p-10 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 text-center text-sm text-slate-400">
+        Loading Admin 2-Step Verification settings...
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSave} className="space-y-6">
+      {/* 1. MASTER STATUS BANNER & ON/OFF SWITCH */}
+      <div
+        className={`p-5 sm:p-6 rounded-3xl border flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+          form.enabled
+            ? 'bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-cyan-500/15 border-emerald-500/35'
+            : 'bg-white dark:bg-[#071126] border-slate-200 dark:border-white/10 shadow-sm'
+        }`}
+      >
+        <div className="flex items-start gap-3.5">
+          <div
+            className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-md ${
+              form.enabled
+                ? 'bg-emerald-600 text-white'
+                : 'bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <i className="fa-solid fa-shield-halved text-xl" />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-heading font-black text-base sm:text-lg text-slate-900 dark:text-white">
+                Admin 2-Step Verification (Multi-Admin OTP)
+              </h2>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                  form.enabled
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                }`}
+              >
+                {form.enabled ? 'ACTIVE — PROTECTED' : 'CURRENTLY OFF'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 max-w-2xl">
+              When ON, anyone logging into the TECHLA Admin Dashboard (Email/Password OR Google) must enter a <strong>6-digit verification code</strong> sent simultaneously to <strong>ALL Admin Phone Numbers &amp; ALL Admin Emails</strong> below.
+            </p>
+          </div>
+        </div>
+
+        <label className="inline-flex items-center gap-3 px-4 py-3 rounded-2xl bg-white/80 dark:bg-[#050813]/80 border border-slate-200 dark:border-white/10 cursor-pointer shrink-0 select-none">
+          <input
+            type="checkbox"
+            checked={form.enabled}
+            onChange={(e) => setForm((prev) => ({ ...prev, enabled: e.target.checked }))}
+            className="w-5 h-5 accent-emerald-600 cursor-pointer"
+          />
+          <div className="text-xs">
+            <span className="font-black text-slate-900 dark:text-white block">
+              {form.enabled ? '2FA Protection ON' : 'Enable 2FA Protection'}
+            </span>
+            <span className="text-[10px] text-slate-500">Test OTP before saving ON</span>
+          </div>
+        </label>
+      </div>
+
+      {/* Feedback Banner */}
+      {statusMsg.text && (
+        <div
+          className={`p-4 rounded-2xl text-xs font-bold border flex items-center justify-between gap-2 ${
+            statusMsg.type === 'error'
+              ? 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+              : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-400'
+          }`}
+        >
+          <span>{statusMsg.text}</span>
+          <button
+            type="button"
+            onClick={() => setStatusMsg({ type: '', text: '' })}
+            className="opacity-70 hover:opacity-100"
+          >
+            <i className="fa-solid fa-xmark" />
+          </button>
+        </div>
+      )}
+
+      {/* 2. RECIPIENTS: ADMIN EMAILS & ADMIN PHONE NUMBERS (UNLIMITED ADD/EDIT/DELETE) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Admin Emails */}
+        <div className="p-6 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="font-heading font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
+                <i className="fa-solid fa-envelope-circle-check text-techla-500" />
+                <span>Admin Verification Emails</span>
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                All emails listed here receive the 6-digit OTP whenever anyone tries to log into Admin.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setForm((prev) => ({ ...prev, adminEmails: [...prev.adminEmails, ''] }))}
+              className="px-3 py-1.5 rounded-xl bg-techla-500/10 hover:bg-techla-500/20 text-techla-600 dark:text-cyan-400 font-extrabold text-xs flex items-center gap-1 shrink-0"
+            >
+              <i className="fa-solid fa-plus text-[10px]" />
+              <span>Add Email</span>
+            </button>
+          </div>
+
+          <div className="space-y-2.5 text-xs">
+            {form.adminEmails.map((em, idx) => (
+              <div key={idx} className="flex items-center gap-2">
+                <span className="w-8 h-10 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-[11px] font-black text-slate-500 flex items-center justify-center shrink-0">
+                  #{idx + 1}
+                </span>
+                <input
+                  type="email"
+                  value={em}
+                  onChange={(e) => {
+                    const next = form.adminEmails.map((item, i) => (i === idx ? e.target.value : item));
+                    setForm((prev) => ({ ...prev, adminEmails: next }));
+                  }}
+                  placeholder={idx === 0 ? 'admin1@gmail.com' : 'admin2@gmail.com'}
+                  className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-slate-900 dark:text-white"
+                />
+                {form.adminEmails.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        adminEmails: prev.adminEmails.filter((_, i) => i !== idx),
+                      }))
+                    }
+                    title="Remove email"
+                    className="w-10 h-10 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 flex items-center justify-center shrink-0"
+                  >
+                    <i className="fa-solid fa-trash-can text-xs" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Admin Phone Numbers */}
+        <div className="p-6 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="font-heading font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
+                <i className="fa-solid fa-mobile-screen-button text-emerald-500" />
+                <span>Admin Verification Phone Numbers</span>
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Both Admins&apos; numbers receive the login OTP via SMS / WhatsApp simultaneously.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setForm((prev) => ({
+                  ...prev,
+                  adminPhones: [
+                    ...prev.adminPhones,
+                    { label: `Admin ${prev.adminPhones.length + 1}`, phone: '', callMeBotKey: '' },
+                  ],
+                }))
+              }
+              className="px-3 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-extrabold text-xs flex items-center gap-1 shrink-0"
+            >
+              <i className="fa-solid fa-plus text-[10px]" />
+              <span>Add Phone</span>
+            </button>
+          </div>
+
+          <div className="space-y-3 text-xs">
+            {form.adminPhones.map((item, idx) => (
+              <div
+                key={idx}
+                className="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-2"
+              >
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={item.label || ''}
+                    onChange={(e) => {
+                      const next = form.adminPhones.map((p, i) =>
+                        i === idx ? { ...p, label: e.target.value } : p
+                      );
+                      setForm((prev) => ({ ...prev, adminPhones: next }));
+                    }}
+                    placeholder={`Admin ${idx + 1}`}
+                    className="w-28 px-3 py-2 rounded-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 font-bold text-slate-900 dark:text-white"
+                  />
+                  <input
+                    type="text"
+                    value={item.phone || ''}
+                    onChange={(e) => {
+                      const next = form.adminPhones.map((p, i) =>
+                        i === idx ? { ...p, phone: e.target.value } : p
+                      );
+                      setForm((prev) => ({ ...prev, adminPhones: next }));
+                    }}
+                    placeholder="+94 75 640 4100"
+                    className="flex-1 px-3 py-2 rounded-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 font-semibold text-slate-900 dark:text-white"
+                  />
+                  {form.adminPhones.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          adminPhones: prev.adminPhones.filter((_, i) => i !== idx),
+                        }))
+                      }
+                      title="Remove number"
+                      className="w-9 h-9 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 flex items-center justify-center shrink-0"
+                    >
+                      <i className="fa-solid fa-trash-can text-xs" />
+                    </button>
+                  )}
+                </div>
+
+                {form.smsProvider === 'callmebot' && (
+                  <div>
+                    <input
+                      type="text"
+                      value={item.callMeBotKey || ''}
+                      onChange={(e) => {
+                        const next = form.adminPhones.map((p, i) =>
+                          i === idx ? { ...p, callMeBotKey: e.target.value } : p
+                        );
+                        setForm((prev) => ({ ...prev, adminPhones: next }));
+                      }}
+                      placeholder="CallMeBot Free WhatsApp API Key for this phone (e.g. 1234567)"
+                      className="w-full px-3 py-2 rounded-xl bg-emerald-500/5 border border-emerald-500/25 text-[11px] text-slate-900 dark:text-white"
+                    />
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* 3. DELIVERY GATEWAYS: EMAIL SMTP & PHONE SMS/WHATSAPP */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Email SMTP Card */}
+        <div className="p-6 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-heading font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
+                <i className="fa-solid fa-paper-plane text-blue-500" />
+                <span>Email OTP Sender (SMTP — 100% Free)</span>
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Use Gmail (with 16-digit App Password) or cPanel Webmail (`support@techla.lk`).
+              </p>
+            </div>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => applySmtpPreset('gmail')}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-techla-600 hover:text-white text-[10px] font-extrabold transition-colors"
+              >
+                Gmail Preset
+              </button>
+              <button
+                type="button"
+                onClick={() => applySmtpPreset('cpanel')}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-techla-600 hover:text-white text-[10px] font-extrabold transition-colors"
+              >
+                cPanel Mail
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div className="sm:col-span-2">
+              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                SMTP Host
+              </label>
+              <input
+                type="text"
+                value={form.smtpHost}
+                onChange={(e) => setForm({ ...form, smtpHost: e.target.value })}
+                placeholder="smtp.gmail.com"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+              />
+            </div>
+            <div>
+              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                Port
+              </label>
+              <input
+                type="number"
+                value={form.smtpPort}
+                onChange={(e) => {
+                  const port = Number(e.target.value) || 465;
+                  setForm({ ...form, smtpPort: port, smtpSecure: port === 465 });
+                }}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                Sender Email Account (Gmail or support@techla.lk)
+              </label>
+              <input
+                type="email"
+                value={form.smtpUser}
+                onChange={(e) => setForm({ ...form, smtpUser: e.target.value })}
+                placeholder="yourgmail@gmail.com or support@techla.lk"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                SMTP / Gmail 16-Digit App Password
+              </label>
+              <input
+                type="password"
+                value={form.smtpPass}
+                onChange={(e) => setForm({ ...form, smtpPass: e.target.value })}
+                placeholder="xxxx xxxx xxxx xxxx (from Google Account → Security → App Passwords)"
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Phone SMS / WhatsApp Gateway Card */}
+        <div className="p-6 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-4">
+          <div>
+            <h3 className="font-heading font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
+              <i className="fa-solid fa-comment-sms text-emerald-500" />
+              <span>Phone OTP Gateway (SMS / Free WhatsApp)</span>
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Choose how the 6-digit OTP is delivered to both Admins&apos; Sri Lankan phone numbers.
+            </p>
+          </div>
+
+          <div className="space-y-3 text-xs">
+            <div>
+              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                Delivery Channel for Admin Phones
+              </label>
+              <select
+                value={form.smsProvider}
+                onChange={(e) => setForm({ ...form, smsProvider: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold text-slate-900 dark:text-white"
+              >
+                <option value="none" className="bg-white dark:bg-[#071126]">None (Email OTP Only)</option>
+                <option value="callmebot" className="bg-white dark:bg-[#071126]">FREE WhatsApp OTP (CallMeBot — LKR 0)</option>
+                <option value="notifylk" className="bg-white dark:bg-[#071126]">Notify.lk SMS (Sri Lanka — Dialog/Mobitel/Hutch)</option>
+                <option value="textlk" className="bg-white dark:bg-[#071126]">Text.lk SMS (Sri Lanka)</option>
+                <option value="webhook" className="bg-white dark:bg-[#071126]">Custom SMS / WhatsApp Webhook (Make.com / n8n)</option>
+              </select>
+            </div>
+
+            {form.smsProvider === 'callmebot' && (
+              <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-800 dark:text-emerald-300 space-y-1">
+                <p className="font-black">100% Free WhatsApp OTP Setup (15 seconds per Admin phone):</p>
+                <p>1. Save phone <strong>+34 644 71 98 39</strong> in WhatsApp contacts.</p>
+                <p>2. Send WhatsApp message: <code>I allow callmebot to send me messages</code></p>
+                <p>3. CallMeBot replies immediately with your free API key — paste it under each Admin&apos;s phone number above!</p>
+              </div>
+            )}
+
+            {form.smsProvider === 'notifylk' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">Notify.lk User ID</label>
+                  <input
+                    type="text"
+                    value={form.notifyUserId}
+                    onChange={(e) => setForm({ ...form, notifyUserId: e.target.value })}
+                    placeholder="e.g. 24581"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">Sender ID</label>
+                  <input
+                    type="text"
+                    value={form.notifySenderId}
+                    onChange={(e) => setForm({ ...form, notifySenderId: e.target.value })}
+                    placeholder="NotifyDEMO or TECHLA"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">Notify.lk API Key</label>
+                  <input
+                    type="password"
+                    value={form.notifyApiKey}
+                    onChange={(e) => setForm({ ...form, notifyApiKey: e.target.value })}
+                    placeholder="Paste your Notify.lk API Key"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+                  />
+                </div>
+              </div>
+            )}
+
+            {form.smsProvider === 'textlk' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">Text.lk Sender ID</label>
+                  <input
+                    type="text"
+                    value={form.textLkSenderId}
+                    onChange={(e) => setForm({ ...form, textLkSenderId: e.target.value })}
+                    placeholder="TECHLA"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">OTP Expiry (Minutes)</label>
+                  <input
+                    type="number"
+                    min={2}
+                    max={15}
+                    value={form.codeExpiryMinutes}
+                    onChange={(e) => setForm({ ...form, codeExpiryMinutes: Number(e.target.value) || 5 })}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">Text.lk API Token</label>
+                  <input
+                    type="password"
+                    value={form.textLkApiToken}
+                    onChange={(e) => setForm({ ...form, textLkApiToken: e.target.value })}
+                    placeholder="Paste your Text.lk API Bearer Token"
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+                  />
+                </div>
+              </div>
+            )}
+
+            {form.smsProvider === 'webhook' && (
+              <div>
+                <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  SMS / WhatsApp Webhook URL (Make.com / n8n)
+                </label>
+                <input
+                  type="url"
+                  value={form.smsWebhookUrl}
+                  onChange={(e) => setForm({ ...form, smsWebhookUrl: e.target.value })}
+                  placeholder="https://hook.eu1.make.com/..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 4. PRIMARY ACTION BAR: SAVE + SEND TEST OTP */}
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="submit"
+          disabled={saving}
+          className="px-6 py-3 rounded-2xl bg-gradient-to-r from-techla-600 to-blue-600 hover:from-techla-500 hover:to-blue-500 text-white font-extrabold text-xs sm:text-sm shadow-lg flex items-center gap-2 transition-all active:scale-95 disabled:opacity-50"
+        >
+          <i className={`fa-solid ${saving ? 'fa-spinner fa-spin' : 'fa-floppy-disk'}`} />
+          <span>{saving ? 'Saving Settings...' : 'Save 2FA Security Settings'}</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={testing || saving}
+          onClick={handleSendTestOtp}
+          className="px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs sm:text-sm shadow-md flex items-center gap-2 transition-all active:scale-95 disabled:opacity-50"
+        >
+          <i className={`fa-solid ${testing ? 'fa-spinner fa-spin' : 'fa-vial-circle-check'}`} />
+          <span>{testing ? 'Sending Test OTP...' : 'Send Test OTP to All Admins'}</span>
+        </button>
+      </div>
+
+      {/* Live Test Delivery Breakdown */}
+      {testResult && (
+        <div className="p-5 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 space-y-3 text-xs">
+          <div className="font-black text-slate-900 dark:text-white flex items-center gap-2">
+            <i className="fa-solid fa-clipboard-check text-techla-500" />
+            <span>Test OTP Delivery Report (Test Code: {testResult.testCode})</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {(testResult.emailResults || []).map((r, i) => (
+              <div
+                key={`em_${i}`}
+                className={`p-3 rounded-xl border ${
+                  r.ok
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                <strong>{r.ok ? '✅' : '❌'} Email: {r.target}</strong>
+                <div className="text-[11px] opacity-85 mt-0.5">{r.message}</div>
+              </div>
+            ))}
+            {(testResult.phoneResults || []).map((r, i) => (
+              <div
+                key={`ph_${i}`}
+                className={`p-3 rounded-xl border ${
+                  r.ok
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400'
+                }`}
+              >
+                <strong>{r.ok ? '✅' : '❌'} Phone ({r.label}): {r.target}</strong>
+                <div className="text-[11px] opacity-85 mt-0.5">{r.message}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 5. EMERGENCY BACKUP CODES & AUDIT LOG */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Emergency Backup Codes */}
+        <div className="p-6 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="font-heading font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
+                <i className="fa-solid fa-key text-amber-500" />
+                <span>Emergency Backup Recovery Codes</span>
+              </h3>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Single-use recovery codes so you can NEVER be locked out if SMS/Email is down. Remaining: <strong>{backupCodesRemaining}</strong>
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={generatingBackup}
+              onClick={handleGenerateBackupCodes}
+              className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-800 dark:text-amber-300 hover:text-slate-950 font-extrabold text-xs shrink-0 transition-colors"
+            >
+              {generatingBackup ? 'Generating...' : 'Generate 6 Codes'}
+            </button>
+          </div>
+
+          {freshBackupCodes.length > 0 && (
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
+              <div className="flex items-center justify-between text-xs font-bold text-amber-800 dark:text-amber-300">
+                <span>⚠️ Save these codes safely now (shown only once!):</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(freshBackupCodes.join('\n'));
+                    setCopiedBackup(true);
+                    setTimeout(() => setCopiedBackup(false), 2000);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-black text-[10px]"
+                >
+                  {copiedBackup ? 'Copied!' : 'Copy All'}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {freshBackupCodes.map((c) => (
+                  <div
+                    key={c}
+                    className="px-3 py-2 rounded-xl bg-white dark:bg-[#050813] border border-amber-500/30 text-center font-tech font-black text-xs text-slate-900 dark:text-white tracking-wider"
+                  >
+                    {c}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Recent 2FA Security Audit Log */}
+        <div className="p-6 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-3">
+          <h3 className="font-heading font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
+            <i className="fa-solid fa-clock-rotate-left text-techla-500" />
+            <span>Recent Admin 2FA Activity</span>
+          </h3>
+          {logs.length === 0 ? (
+            <p className="text-xs text-slate-400">No 2FA security events recorded yet.</p>
+          ) : (
+            <div className="space-y-2 max-h-56 overflow-y-auto pr-1 text-xs">
+              {logs.map((lg, i) => (
+                <div
+                  key={i}
+                  className="p-2.5 rounded-xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 flex items-center justify-between gap-2"
+                >
+                  <div>
+                    <span className="font-black text-slate-800 dark:text-white">{lg.event}</span>
+                    <span className="text-slate-500 ml-2">{lg.loginEmail}</span>
+                    {lg.emailsSent !== undefined && (
+                      <span className="text-[10px] text-emerald-600 dark:text-emerald-400 ml-2">
+                        ({lg.emailsSent} email, {lg.phonesSent} phone)
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[10px] text-slate-400 shrink-0">
+                    {lg.timestamp ? new Date(lg.timestamp).toLocaleString() : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </form>
+  );
+}

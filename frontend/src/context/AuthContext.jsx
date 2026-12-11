@@ -38,11 +38,42 @@ export function AuthProvider({ children }) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Login failed');
 
+    if (data.requires2FA) {
+      return data;
+    }
+
     localStorage.setItem('techla_token', data.token);
     setToken(data.token);
     setUser(data.user);
     setIsAuthModalOpen(false);
     return data.user;
+  };
+
+  const verifyAdmin2FA = async (challengeId, code) => {
+    const res = await fetch(`${API_BASE}/auth/2fa/verify`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ challengeId, code }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Verification failed');
+
+    localStorage.setItem('techla_token', data.token);
+    setToken(data.token);
+    setUser(data.user);
+    setIsAuthModalOpen(false);
+    return data.user;
+  };
+
+  const resendAdmin2FA = async (challengeId) => {
+    const res = await fetch(`${API_BASE}/auth/2fa/resend`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ challengeId }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to resend code');
+    return data;
   };
 
   const register = async (email, password, name, phone) => {
@@ -72,6 +103,10 @@ export function AuthProvider({ children }) {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'Google login failed');
 
+    if (data.requires2FA) {
+      return data;
+    }
+
     localStorage.setItem('techla_token', data.token);
     setToken(data.token);
     setUser(data.user);
@@ -94,6 +129,8 @@ export function AuthProvider({ children }) {
         login,
         register,
         loginWithGoogle,
+        verifyAdmin2FA,
+        resendAdmin2FA,
         logout,
         isAdmin: user?.role === 'ADMIN',
         isAuthModalOpen,

@@ -80,6 +80,8 @@ app.use('/api', globalLimiter);
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 app.use('/api/auth/google', authLimiter);
+app.use('/api/auth/2fa/verify', authLimiter);
+app.use('/api/auth/2fa/resend', authLimiter);
 app.use('/api/auth/change-password', authLimiter);
 app.use('/api/orders', (req, res, next) => {
   if (req.method === 'POST') return orderLimiter(req, res, next);

@@ -2,6 +2,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const prisma = require('../db');
 const { JWT_SECRET } = require('../middleware/auth');
+const twoFactorController = require('./twoFactorController');
 const {
   isValidEmail,
   isValidSriLankanPhone,
@@ -92,6 +93,12 @@ exports.login = async (req, res) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
+    // Admin 2-Step Verification Check (sends 6-digit OTP to ALL configured Admin emails & phones)
+    const twoFactorChallenge = await twoFactorController.initiateAdmin2FAIfRequired(user, req);
+    if (twoFactorChallenge) {
+      return res.json(twoFactorChallenge);
+    }
+
     const token = jwt.sign(
       { id: user.id, email: user.email, role: user.role, name: user.name },
       JWT_SECRET,
@@ -173,6 +180,12 @@ exports.googleLogin = async (req, res) => {
           avatar: picture || user.avatar,
         },
       });
+    }
+
+    // Admin 2-Step Verification Check for Google Sign-In as well
+    const twoFactorChallenge = await twoFactorController.initiateAdmin2FAIfRequired(user, req);
+    if (twoFactorChallenge) {
+      return res.json(twoFactorChallenge);
     }
 
     const token = jwt.sign(
