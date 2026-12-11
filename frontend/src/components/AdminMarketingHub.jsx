@@ -175,11 +175,11 @@ export default function AdminMarketingHub({ token, products = [], storeCards = D
   const selectedMainCard =
     mainCategoryFilter === 'ALL'
       ? null
-      : activeCards.find((c) => c.key === mainCategoryFilter) || null;
+      : activeCards.find((c) => (c.cardKey || c.slug || c.name) === mainCategoryFilter) || null;
 
   // Products belonging to selected main category (Smart Devices / Smart Accessories / Home Appliances)
   const productsInMainCategory = selectedMainCard
-    ? inStockProducts.filter((p) => productBelongsToCard(p, selectedMainCard))
+    ? inStockProducts.filter((p) => productBelongsToCard(p.category, selectedMainCard))
     : inStockProducts;
 
   const categoryCounts = productsInMainCategory.reduce((acc, p) => {
@@ -776,9 +776,10 @@ export default function AdminMarketingHub({ token, products = [], storeCards = D
                 All Main Categories ({inStockProducts.length})
               </option>
               {activeCards.map((card) => {
-                const count = inStockProducts.filter((p) => productBelongsToCard(p, card)).length;
+                const cardId = card.cardKey || card.slug || card.name;
+                const count = inStockProducts.filter((p) => productBelongsToCard(p.category, card)).length;
                 return (
-                  <option key={card.key} value={card.key} className="bg-white dark:bg-[#071126]">
+                  <option key={cardId} value={cardId} className="bg-white dark:bg-[#071126]">
                     {card.name} ({count})
                   </option>
                 );
