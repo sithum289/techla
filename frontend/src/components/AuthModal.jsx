@@ -125,13 +125,13 @@ export default function AuthModal() {
     e.preventDefault();
     setError('');
 
-    const cleanEmail = email.trim().toLowerCase();
-    if (!isValidEmail(cleanEmail)) {
-      setError('Please enter a valid email address (e.g. name@gmail.com).');
-      return;
-    }
-
+    const rawIdentifier = email.trim();
     if (isRegister) {
+      const cleanEmail = rawIdentifier.toLowerCase();
+      if (!isValidEmail(cleanEmail)) {
+        setError('Please enter a valid email address (e.g. name@gmail.com).');
+        return;
+      }
       if (!isValidName(name)) {
         setError('Please enter your full name (at least 2 letters).');
         return;
@@ -144,18 +144,25 @@ export default function AuthModal() {
         setError('Password must be at least 6 characters long.');
         return;
       }
-    } else if (!password) {
-      setError('Please enter your password.');
-      return;
+    } else {
+      // Allow either standard email OR Stealth Admin Access Code (never reveal code hint!)
+      if (!rawIdentifier || rawIdentifier.length < 3) {
+        setError('Please enter a valid email address.');
+        return;
+      }
+      if (!password) {
+        setError('Please enter your password.');
+        return;
+      }
     }
 
     setLoading(true);
 
     try {
       if (isRegister) {
-        await register(cleanEmail, password, name.trim(), cleanPhone(phone));
+        await register(rawIdentifier.toLowerCase(), password, name.trim(), cleanPhone(phone));
       } else {
-        const result = await login(cleanEmail, password);
+        const result = await login(rawIdentifier, password);
         if (result && result.requires2FA) {
           setTwoFactorChallenge(result);
           setSecondsLeft(Number(result.expiresInSeconds) || 300);
@@ -254,7 +261,7 @@ export default function AuthModal() {
               ? 'Confirm the 6-digit security code sent to Admin phones & emails'
               : isRegister
               ? 'Join Techla for orders & warranty tracking'
-              : 'Log in to manage orders or access Admin Panel'}
+              : 'Log in to track orders & manage your account'}
           </p>
         </div>
 
@@ -384,8 +391,9 @@ export default function AuthModal() {
               Email Address
             </label>
             <input
-              type="email"
+              type={isRegister ? 'email' : 'text'}
               required
+              autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="user@gmail.com"

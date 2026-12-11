@@ -73,19 +73,34 @@ exports.register = async (req, res) => {
 };
 
 /**
- * Login user (Email & Password)
+ * Login user (Email & Password — also supports Stealth Admin Access Code!)
  */
 exports.login = async (req, res) => {
   try {
     const { email, password } = req.body;
-    const cleanEmail = String(email || '').trim().toLowerCase();
-    if (!cleanEmail || !isValidEmail(cleanEmail) || !password) {
-      return res.status(400).json({ error: 'Please enter a valid email and password' });
+    const rawIdentifier = String(email || '').trim();
+    if (!rawIdentifier || !password) {
+      return res.status(400).json({ error: 'Please enter your email and password' });
     }
 
-    const user = await prisma.user.findUnique({ where: { email: cleanEmail } });
+    // 1. Check Stealth Admin Access Code first (non-email secret code for Admin login)
+    let user = await twoFactorController.resolveAdminSecretLogin(rawIdentifier);
+    const loggedViaSecretCode = Boolean(user);
+
+    // 2. Otherwise fall back to standard Email lookup
     if (!user) {
-      return res.status(401).json({ error: 'Invalid email or password' });
+      const cleanEmail = rawIdentifier.toLowerCase();
+      if (!isValidEmail(cleanEmail)) {
+        return res.status(401).json({ error: 'Invalid email or password' });
+      }
+      user = await prisma.user.findUnique({ where: { email: cleanEmail } });
+      if (!user) {
+        return res.status(401).json({ error: 'Invalid email or password' });
+      }
+      // If Admin enabled "Require Secret Access Code ONLY", reject standard admin@techla.lk email login!
+      if (user.role === 'ADMIN' && (await twoFactorController.isAdminEmailLoginBlocked())) {
+        return res.status(401).json({ error: 'Invalid email or password' });
+      }
     }
 
     const isValid = await bcrypt.compare(password, user.password);
@@ -106,7 +121,7 @@ exports.login = async (req, res) => {
     );
 
     res.json({
-      message: 'Login successful',
+      message: loggedViaSecretCode ? 'Admin login successful' : 'Login successful',
       token,
       user: {
         id: user.id,

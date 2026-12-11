@@ -32,7 +32,11 @@ export default function Admin2FASecurity({ token }) {
     textLkApiToken: '',
     textLkSenderId: 'TECHLA',
     smsWebhookUrl: '',
+    newSecretAdminCode: '',
+    blockAdminEmailLogin: false,
   });
+  const [hasSecretAdminCode, setHasSecretAdminCode] = useState(false);
+  const [showSecretCodeInput, setShowSecretCodeInput] = useState(false);
   const [backupCodesRemaining, setBackupCodesRemaining] = useState(0);
   const [logs, setLogs] = useState([]);
 
@@ -75,7 +79,10 @@ export default function Admin2FASecurity({ token }) {
           textLkApiToken: data.textLkApiTokenMasked || '',
           textLkSenderId: data.textLkSenderId || 'TECHLA',
           smsWebhookUrl: data.smsWebhookUrl || '',
+          newSecretAdminCode: '',
+          blockAdminEmailLogin: Boolean(data.blockAdminEmailLogin),
         });
+        setHasSecretAdminCode(Boolean(data.hasSecretAdminCode));
         setBackupCodesRemaining(Number(data.backupCodesRemaining) || 0);
         setLogs(Array.isArray(data.logs) ? data.logs : []);
       }
@@ -128,7 +135,10 @@ export default function Admin2FASecurity({ token }) {
           smtpPass: data.smtpPassMasked || '',
           notifyApiKey: data.notifyApiKeyMasked || '',
           textLkApiToken: data.textLkApiTokenMasked || '',
+          newSecretAdminCode: '',
+          blockAdminEmailLogin: Boolean(data.blockAdminEmailLogin),
         }));
+        setHasSecretAdminCode(Boolean(data.hasSecretAdminCode));
         setBackupCodesRemaining(Number(data.backupCodesRemaining) || 0);
         setLogs(Array.isArray(data.logs) ? data.logs : []);
         setStatusMsg({
@@ -327,6 +337,78 @@ export default function Admin2FASecurity({ token }) {
           </button>
         </div>
       )}
+
+      {/* 1.5 STEALTH ADMIN ACCESS CODE (REPLACE admin@techla.lk WITH SECRET CODE) */}
+      <div className="p-6 rounded-3xl bg-white dark:bg-[#071126] border border-indigo-500/30 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-heading font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
+                <i className="fa-solid fa-user-secret text-indigo-500" />
+                <span>Stealth Admin Access Code (Hide admin@techla.lk Login)</span>
+              </h3>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                  hasSecretAdminCode
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {hasSecretAdminCode ? 'Secret Code Active' : 'Not Set Yet'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              Set a secret non-email code (e.g. <code className="font-bold text-indigo-600 dark:text-cyan-400">TX-9482-PRO</code>). Type that secret code directly into the normal <strong>Email Address</strong> box + your Admin password to sign in — nobody will ever suspect a secret code is used instead of an email!
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end text-xs">
+          <div className="md:col-span-6">
+            <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
+              {hasSecretAdminCode
+                ? 'Change Secret Admin Access Code (Leave empty to keep current)'
+                : 'Create Secret Admin Access Code (Min 4 chars, no "@")'}
+            </label>
+            <div className="relative">
+              <input
+                type={showSecretCodeInput ? 'text' : 'password'}
+                value={form.newSecretAdminCode || ''}
+                onChange={(e) => setForm({ ...form, newSecretAdminCode: e.target.value })}
+                placeholder={hasSecretAdminCode ? '•••••••• (Already configured)' : 'e.g. TX-9482-ADMIN'}
+                className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 font-bold text-slate-900 dark:text-white"
+              />
+              <button
+                type="button"
+                onClick={() => setShowSecretCodeInput((v) => !v)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                title={showSecretCodeInput ? 'Hide code' : 'Show code'}
+              >
+                <i className={`fa-solid ${showSecretCodeInput ? 'fa-eye-slash' : 'fa-eye'}`} />
+              </button>
+            </div>
+          </div>
+
+          <div className="md:col-span-6">
+            <label className="flex items-start gap-2.5 p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={Boolean(form.blockAdminEmailLogin)}
+                onChange={(e) => setForm({ ...form, blockAdminEmailLogin: e.target.checked })}
+                className="w-4 h-4 mt-0.5 accent-indigo-600 cursor-pointer shrink-0"
+              />
+              <div>
+                <span className="font-extrabold text-slate-900 dark:text-white block">
+                  🔒 Block admin@techla.lk Email Login (Secret Code ONLY)
+                </span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                  Anyone trying <code>admin@techla.lk</code> gets &quot;Invalid email or password&quot;. Only your Secret Access Code + Password works!
+                </span>
+              </div>
+            </label>
+          </div>
+        </div>
+      </div>
 
       {/* 2. RECIPIENTS: ADMIN EMAILS & ADMIN PHONE NUMBERS (UNLIMITED ADD/EDIT/DELETE) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

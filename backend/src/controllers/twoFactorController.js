@@ -1,9 +1,15 @@
 const crypto = require('crypto');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const nodemailer = require('nodemailer');
 const prisma = require('../db');
 const { JWT_SECRET } = require('../middleware/auth');
+
+let nodemailer = null;
+try {
+  nodemailer = require('nodemailer');
+} catch {
+  console.warn('[2FA] nodemailer is not installed yet. Run NPM Install on cPanel to enable SMTP email OTPs.');
+}
 
 const CONFIG_SLUG = 'system-admin-2fa-config';
 const CHALLENGES_SLUG = 'system-admin-2fa-challenges';
@@ -31,6 +37,9 @@ const DEFAULT_2FA_CONFIG = {
   smsWebhookUrl: '',
   // Emergency one-time backup codes (bcrypt hashed)
   backupCodeHashes: [],
+  // Stealth Admin Login Access Code (lets Admin log in using a secret code instead of admin@techla.lk)
+  secretAdminLoginCodeHash: '',
+  blockAdminEmailLogin: false,
 };
 
 const maskSecret = (val) => {
@@ -181,8 +190,17 @@ const dispatchOtpToAllAdmins = async (config, { code, loginEmail, ip, isTest = f
     .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e));
 
   if (validEmails.length > 0 && config.smtpHost && config.smtpUser && config.smtpPass) {
-    try {
-      const transporter = nodemailer.createTransport({
+    if (!nodemailer) {
+      for (const toEmail of validEmails) {
+        emailResults.push({
+          target: toEmail,
+          ok: false,
+          message: 'nodemailer is not installed on server yet — click "Run NPM Install" then "Restart" in cPanel Node.js App.',
+        });
+      }
+    } else {
+      try {
+        const transporter = nodemailer.createTransport({
         host: config.smtpHost,
         port: Number(config.smtpPort) || 465,
         secure: Boolean(config.smtpSecure ?? Number(config.smtpPort) === 465),
@@ -230,9 +248,10 @@ const dispatchOtpToAllAdmins = async (config, { code, loginEmail, ip, isTest = f
           emailResults.push({ target: toEmail, ok: false, message: err.message });
         }
       }
-    } catch (err) {
-      for (const toEmail of validEmails) {
-        emailResults.push({ target: toEmail, ok: false, message: err.message });
+      } catch (err) {
+        for (const toEmail of validEmails) {
+          emailResults.push({ target: toEmail, ok: false, message: err.message });
+        }
       }
     }
   } else if (validEmails.length > 0) {
@@ -387,6 +406,32 @@ const dispatchOtpToAllAdmins = async (config, { code, loginEmail, ip, isTest = f
     phonesSent: phoneResults.filter((r) => r.ok).length,
     totalSent: emailResults.filter((r) => r.ok).length + phoneResults.filter((r) => r.ok).length,
   };
+};
+
+/**
+ * Stealth Admin Access Code Lookup:
+ * Allows Admin to sign in using a secret access code in the login identifier box instead of admin@techla.lk.
+ */
+exports.resolveAdminSecretLogin = async (rawIdentifier) => {
+  const input = String(rawIdentifier || '').trim();
+  if (!input || input.length < 4) return null;
+
+  const config = await loadConfig();
+  if (!config.secretAdminLoginCodeHash) return null;
+
+  const matched = await bcrypt.compare(input, config.secretAdminLoginCodeHash);
+  if (!matched) return null;
+
+  const adminUser = await prisma.user.findFirst({
+    where: { role: 'ADMIN' },
+    orderBy: { createdAt: 'asc' },
+  });
+  return adminUser || null;
+};
+
+exports.isAdminEmailLoginBlocked = async () => {
+  const config = await loadConfig();
+  return Boolean(config.blockAdminEmailLogin && config.secretAdminLoginCodeHash);
 };
 
 /**
@@ -657,6 +702,9 @@ exports.get2FAConfig = async (req, res) => {
       textLkSenderId: config.textLkSenderId || 'TECHLA',
       smsWebhookUrl: config.smsWebhookUrl || '',
       backupCodesRemaining: (config.backupCodeHashes || []).length,
+      hasSecretAdminCode: Boolean(config.secretAdminLoginCodeHash),
+      blockAdminEmailLogin: Boolean(config.blockAdminEmailLogin && config.secretAdminLoginCodeHash),
+      smtpAvailable: Boolean(nodemailer),
       logs: logs.slice(0, 20),
     });
   } catch (err) {
@@ -728,6 +776,32 @@ exports.update2FAConfig = async (req, res) => {
 
     const wantsEnabled = body.enabled !== undefined ? Boolean(body.enabled) : existing.enabled;
 
+    // Handle optional Stealth Admin Login Access Code update
+    let nextSecretCodeHash = existing.secretAdminLoginCodeHash || '';
+    if (body.clearSecretAdminCode === true) {
+      nextSecretCodeHash = '';
+    } else if (typeof body.newSecretAdminCode === 'string' && body.newSecretAdminCode.trim().length > 0) {
+      const cleanCode = body.newSecretAdminCode.trim();
+      if (cleanCode.length < 4) {
+        return res.status(400).json({ error: 'Secret Admin Access Code must be at least 4 characters long.' });
+      }
+      if (cleanCode.includes('@')) {
+        return res.status(400).json({ error: 'Secret Admin Access Code should NOT look like an email address (avoid "@").' });
+      }
+      nextSecretCodeHash = await bcrypt.hash(cleanCode, 10);
+    }
+
+    const wantsBlockAdminEmail =
+      body.blockAdminEmailLogin !== undefined
+        ? Boolean(body.blockAdminEmailLogin)
+        : Boolean(existing.blockAdminEmailLogin);
+
+    if (wantsBlockAdminEmail && !nextSecretCodeHash) {
+      return res.status(400).json({
+        error: 'Safety Lock: Set a Secret Admin Access Code first before blocking standard admin@techla.lk email login!',
+      });
+    }
+
     // ZERO-LOCKOUT SAFETY CHECK: Cannot enable 2FA unless at least 1 delivery channel is actually configured!
     const emailReady = nextEmails.length > 0 && Boolean(nextSmtpHost && nextSmtpUser && nextSmtpPass);
     const phoneReady =
@@ -763,6 +837,8 @@ exports.update2FAConfig = async (req, res) => {
       textLkApiToken: nextTextLkToken,
       textLkSenderId: body.textLkSenderId !== undefined ? String(body.textLkSenderId).trim() : existing.textLkSenderId,
       smsWebhookUrl: nextSmsWebhook,
+      secretAdminLoginCodeHash: nextSecretCodeHash,
+      blockAdminEmailLogin: Boolean(wantsBlockAdminEmail && nextSecretCodeHash),
     };
 
     await saveConfig(nextConfig);
