@@ -59,6 +59,10 @@ const getSecretCodeApproverEmail = (config) => {
 const hashApprovalToken = (rawToken) =>
   crypto.createHash('sha256').update(String(rawToken || '')).digest('hex');
 
+// Prevents Gmail / Apple Mail from converting domains or email addresses into low-contrast dark-blue links
+const safeEmailText = (str) => String(str || '').replace(/\./g, '&#8203;.').replace(/@/g, '&#8203;@');
+const BRAND_SAFE = 'TECHLA&#8203;.LK';
+
 const createSmtpTransporter = (config) => {
   if (!nodemailer) return null;
   if (!config.smtpHost || !config.smtpUser || !config.smtpPass) return null;
@@ -259,21 +263,20 @@ const dispatchOtpToAllAdmins = async (
 
       const htmlBody = `
         <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;background:#071126;color:#f8fafc;border-radius:16px;overflow:hidden;border:1px solid #1e3a8a;">
-          <div style="background:linear-gradient(135deg,#0284c7,#1d4ed8);padding:22px 26px;">
-            <div style="font-size:20px;font-weight:900;letter-spacing:1px;color:#ffffff;">TECHLA.LK — ADMIN SECURITY</div>
-            <div style="font-size:12px;color:#e0f2fe;margin-top:4px;">${label}</div>
+          <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);padding:22px 26px;border-bottom:3px solid #38bdf8;">
+            <div style="font-size:20px;font-weight:900;letter-spacing:1px;color:#ffffff !important;text-decoration:none;">${BRAND_SAFE} — ADMIN SECURITY</div>
+            <div style="font-size:12px;color:#bae6fd;margin-top:4px;font-weight:700;">${label}</div>
           </div>
           <div style="padding:26px;">
-            <p style="font-size:14px;color:#cbd5e1;margin:0 0 16px;">${introText}</p>
+            <p style="font-size:14px;color:#e2e8f0;margin:0 0 16px;line-height:1.5;">${introText}</p>
             <div style="background:#0f172a;border:2px dashed #38bdf8;border-radius:14px;padding:18px;text-align:center;margin:16px 0;">
               <span style="font-size:34px;font-weight:900;letter-spacing:10px;color:#38bdf8;font-family:monospace;">${code}</span>
             </div>
-            <p style="font-size:12px;color:#94a3b8;margin:14px 0 4px;"><strong>Account:</strong> ${loginEmail || 'Admin'}</p>
-            <p style="font-size:12px;color:#94a3b8;margin:4px 0;"><strong>Time (Sri Lanka):</strong> ${slTime}</p>
-            <p style="font-size:12px;color:#94a3b8;margin:4px 0;"><strong>IP Address:</strong> ${ip || 'Unknown'}</p>
-            <p style="font-size:12px;color:#94a3b8;margin:4px 0 18px;"><strong>Expires in:</strong> ${expiryMins} minutes</p>
-            <div style="background:#7f1d1d;color:#fecaca;padding:12px 14px;border-radius:10px;font-size:12px;">
-              ⚠️ <strong>Security Alert:</strong> If neither Admin initiated this login, do NOT share this code and change the Admin password immediately!
+            <p style="font-size:12px;color:#cbd5e1;margin:14px 0 4px;"><strong style="color:#ffffff;">Account:</strong> <span style="color:#38bdf8;font-weight:700;">${BRAND_SAFE}</span></p>
+            <p style="font-size:12px;color:#cbd5e1;margin:4px 0;"><strong style="color:#ffffff;">Time (Sri Lanka):</strong> ${slTime}</p>
+            <p style="font-size:12px;color:#cbd5e1;margin:4px 0 18px;"><strong style="color:#ffffff;">Expires in:</strong> ${expiryMins} minutes</p>
+            <div style="background:#7f1d1d;color:#fecaca;padding:12px 14px;border-radius:10px;font-size:12px;line-height:1.45;">
+              ⚠️ <strong>Security Alert:</strong> If neither Admin initiated this action, do NOT share this code and change the Admin password immediately!
             </div>
           </div>
         </div>
@@ -330,9 +333,8 @@ const dispatchOtpToAllAdmins = async (
           `🛡️ <b>TECHLA.LK — ${customTitle || (isTest ? 'TEST ADMIN 2FA CODE' : 'ADMIN 2FA CODE')}</b>`,
           ``,
           `🔑 Code: <code>${code}</code>  <i>(Tap to copy)</i>`,
-          `👤 Account: ${loginEmail || 'Admin'}`,
+          `👤 Account: TECHLA.LK`,
           `🕒 Time (SL): ${slTime}`,
-          `🌐 IP: ${ip || 'Unknown'}`,
           `⏳ Expires in: ${expiryMins} minutes`,
           ``,
           `⚠️ If you did NOT initiate this action, DO NOT share this code!`,
@@ -1017,25 +1019,25 @@ exports.update2FAConfig = async (req, res) => {
           const slTime = new Date().toLocaleString('en-LK', { timeZone: 'Asia/Colombo' });
           const recipients = Array.from(new Set([approverEmail, incomingApproverEmail].filter(Boolean)));
           const changeSummary = wantsChangeApproverEmail
-            ? `Official Approver Email updated to <strong>${incomingApproverEmail}</strong>${wantsNewSecretCode ? ' & Secret Admin Access Code changed' : ''}.`
+            ? `Official Approver Email updated to <strong style="color:#34d399;">${safeEmailText(incomingApproverEmail)}</strong>${wantsNewSecretCode ? ' &amp; Secret Admin Access Code changed' : ''}.`
             : 'Secret Admin Access Code edit has been completed.';
           for (const toAddr of recipients) {
             await transporter.sendMail({
               from: `"${nextConfig.smtpFromName || 'TECHLA Admin Security'}" <${nextConfig.smtpUser}>`,
               to: toAddr,
               subject: '[TECHLA Security] ✅ Secret Code Security Updated (Auto-Relocked)',
-              text: `TECHLA.LK Security Notice: The approved 1-time edit completed at ${slTime} (IP: ${req.ip || 'unknown'}). Official Approver Email: ${incomingApproverEmail}. The lock is now automatically back ON.`,
+              text: `TECHLA.LK Security Notice: The approved 1-time edit completed at ${slTime}. Official Approver Email: ${incomingApproverEmail}. The lock is now automatically back ON.`,
               html: `
                 <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;background:#071126;color:#f8fafc;border-radius:16px;overflow:hidden;border:1px solid #10b981;">
-                  <div style="background:linear-gradient(135deg,#059669,#0d9488);padding:20px 24px;">
-                    <div style="font-size:18px;font-weight:900;color:#fff;">TECHLA.LK — SECURITY UPDATED</div>
-                    <div style="font-size:12px;color:#d1fae5;margin-top:4px;">1-Time Edit Completed & Automatically Re-Locked</div>
+                  <div style="background:linear-gradient(135deg,#064e3b,#059669);padding:20px 24px;border-bottom:3px solid #34d399;">
+                    <div style="font-size:18px;font-weight:900;color:#ffffff !important;">${BRAND_SAFE} — SECURITY UPDATED</div>
+                    <div style="font-size:12px;color:#d1fae5;margin-top:4px;font-weight:700;">1-Time Edit Completed &amp; Automatically Re-Locked</div>
                   </div>
-                  <div style="padding:24px;font-size:13px;color:#cbd5e1;">
-                    <p style="margin:0 0 12px;">${changeSummary} The edit lock is now <strong>back ON 🔒</strong>.</p>
-                    <p style="margin:4px 0;color:#94a3b8;"><strong>Official Approver Email:</strong> ${incomingApproverEmail}</p>
-                    <p style="margin:4px 0;color:#94a3b8;"><strong>Time (Sri Lanka):</strong> ${slTime}</p>
-                    <p style="margin:4px 0;color:#94a3b8;"><strong>IP Address:</strong> ${req.ip || 'Unknown'}</p>
+                  <div style="padding:24px;font-size:13px;color:#e2e8f0;">
+                    <p style="margin:0 0 12px;">${changeSummary} The edit lock is now <strong style="color:#ffffff;">back ON 🔒</strong>.</p>
+                    <p style="margin:4px 0;color:#cbd5e1;"><strong style="color:#ffffff;">Requested By:</strong> <span style="color:#38bdf8;font-weight:700;">${BRAND_SAFE}</span></p>
+                    <p style="margin:4px 0;color:#cbd5e1;"><strong style="color:#ffffff;">Official Approver Email:</strong> <span style="color:#34d399;font-weight:700;">${safeEmailText(incomingApproverEmail)}</span></p>
+                    <p style="margin:4px 0;color:#cbd5e1;"><strong style="color:#ffffff;">Time (Sri Lanka):</strong> ${slTime}</p>
                   </div>
                 </div>
               `,
@@ -1227,22 +1229,21 @@ exports.requestSecretCodeUnlock = async (req, res) => {
       from: `"${config.smtpFromName || 'TECHLA Admin Security'}" <${config.smtpUser}>`,
       to: approverEmail,
       subject: '[TECHLA Security] 🔐 Approve 1-Time Secret Admin Code Edit?',
-      text: `TECHLA.LK Security Approval Request: Someone in the Admin Dashboard requested permission to edit the Secret Admin Access Code at ${slTime} (IP: ${ip}). Approve 1-Time Edit (15 min): ${approveUrl} | Deny: ${denyUrl}`,
+      text: `TECHLA.LK Security Approval Request: Someone in the TECHLA.LK Admin Dashboard requested permission to edit the Secret Admin Access Code at ${slTime}. Approve 1-Time Edit (15 min): ${approveUrl} | Deny: ${denyUrl}`,
       html: `
         <div style="font-family:Arial,sans-serif;max-width:540px;margin:0 auto;background:#071126;color:#f8fafc;border-radius:16px;overflow:hidden;border:1px solid #312e81;">
-          <div style="background:linear-gradient(135deg,#4f46e5,#1d4ed8);padding:22px 26px;">
-            <div style="font-size:19px;font-weight:900;letter-spacing:0.6px;color:#ffffff;">TECHLA.LK — SECRET CODE EDIT REQUEST</div>
-            <div style="font-size:12px;color:#e0e7ff;margin-top:4px;">1-Time Approval Required from ${approverEmail}</div>
+          <div style="background:linear-gradient(135deg,#0f172a,#312e81);padding:22px 26px;border-bottom:3px solid #6366f1;">
+            <div style="font-size:19px;font-weight:900;letter-spacing:0.6px;color:#ffffff !important;">${BRAND_SAFE} — SECRET CODE EDIT REQUEST</div>
+            <div style="font-size:12px;color:#c7d2fe;margin-top:4px;font-weight:700;">1-Time Approval Required from <span style="color:#ffffff;">${safeEmailText(approverEmail)}</span></div>
           </div>
           <div style="padding:26px;">
             <p style="font-size:14px;color:#e2e8f0;margin:0 0 14px;line-height:1.5;">
-              An Admin requested permission to <strong>change the Secret Admin Access Code</strong> in the TECHLA Admin Dashboard.
+              An Admin requested permission to <strong style="color:#ffffff;">change the Secret Admin Access Code</strong> in the TECHLA Admin Dashboard.
             </p>
-            <div style="background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px 16px;margin-bottom:20px;font-size:12px;color:#94a3b8;">
-              <p style="margin:3px 0;"><strong style="color:#e2e8f0;">Requested By:</strong> ${req.user?.email || 'Admin'}</p>
-              <p style="margin:3px 0;"><strong style="color:#e2e8f0;">Time (Sri Lanka):</strong> ${slTime}</p>
-              <p style="margin:3px 0;"><strong style="color:#e2e8f0;">IP Address:</strong> ${ip}</p>
-              <p style="margin:3px 0;"><strong style="color:#e2e8f0;">Access Type:</strong> 1-Time Edit Only (Auto-locks after 1 change or 15 min)</p>
+            <div style="background:#0f172a;border:1px solid #1e293b;border-radius:12px;padding:14px 16px;margin-bottom:20px;font-size:12px;color:#cbd5e1;">
+              <p style="margin:4px 0;"><strong style="color:#ffffff;">Requested By:</strong> <span style="color:#38bdf8;font-weight:700;">${BRAND_SAFE}</span></p>
+              <p style="margin:4px 0;"><strong style="color:#ffffff;">Time (Sri Lanka):</strong> ${slTime}</p>
+              <p style="margin:4px 0;"><strong style="color:#ffffff;">Access Type:</strong> 1-Time Edit Only (Auto-locks after 1 change or 15 min)</p>
             </div>
             <div style="text-align:center;margin:22px 0 14px;">
               <a href="${approveUrl}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-weight:900;font-size:14px;padding:14px 26px;border-radius:12px;">
@@ -1486,11 +1487,11 @@ exports.requestApproverEmailChangeOtp = async (req, res) => {
 
     const delivery = await dispatchOtpToAllAdmins(config, {
       code,
-      loginEmail: `${currentApprover} → ${rawNewEmail}`,
+      loginEmail: 'TECHLA.LK',
       ip,
       isTest: false,
       customTitle: 'CHANGE OFFICIAL APPROVAL EMAIL (2FA CODE)',
-      customMessage: `Someone requested to change the <strong>TECHLA Official Approval Email</strong> from <strong>${currentApprover}</strong> to <strong>${rawNewEmail}</strong>. Paste this 6-digit 2FA code in Admin Settings to confirm:`,
+      customMessage: `Someone requested to change the <strong style="color:#ffffff;">TECHLA Official Approval Email</strong> from <strong style="color:#38bdf8;">${safeEmailText(currentApprover)}</strong> to <strong style="color:#34d399;">${safeEmailText(rawNewEmail)}</strong>. Paste this 6-digit 2FA code in Admin Settings to confirm:`,
       extraEmails: [currentApprover],
     });
 
@@ -1645,15 +1646,16 @@ exports.confirmApproverEmailChange = async (req, res) => {
             text: `TECHLA.LK Security Notice: The Official Approval Email was updated via 2FA verification from ${oldApprover} to ${nextApprover} at ${slTime}. All future Secret Admin Code edit approval requests will now be sent to ${nextApprover}.`,
             html: `
               <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;background:#071126;color:#f8fafc;border-radius:16px;overflow:hidden;border:1px solid #10b981;">
-                <div style="background:linear-gradient(135deg,#059669,#0d9488);padding:20px 24px;">
-                  <div style="font-size:18px;font-weight:900;color:#fff;">TECHLA.LK — OFFICIAL EMAIL UPDATED</div>
-                  <div style="font-size:12px;color:#d1fae5;margin-top:4px;">Verified via 6-Digit 2FA Security Code</div>
+                <div style="background:linear-gradient(135deg,#064e3b,#059669);padding:20px 24px;border-bottom:3px solid #34d399;">
+                  <div style="font-size:18px;font-weight:900;color:#ffffff !important;">${BRAND_SAFE} — OFFICIAL EMAIL UPDATED</div>
+                  <div style="font-size:12px;color:#d1fae5;margin-top:4px;font-weight:700;">Verified via 6-Digit 2FA Security Code</div>
                 </div>
-                <div style="padding:24px;font-size:13px;color:#cbd5e1;">
-                  <p style="margin:0 0 12px;">The <strong>Official Approval Email</strong> for Secret Admin Access Code approvals has been changed:</p>
-                  <p style="margin:4px 0;color:#94a3b8;"><strong>Previous Email:</strong> ${oldApprover}</p>
-                  <p style="margin:4px 0;color:#34d399;"><strong>New Official Email:</strong> ${nextApprover}</p>
-                  <p style="margin:4px 0;color:#94a3b8;"><strong>Time (Sri Lanka):</strong> ${slTime}</p>
+                <div style="padding:24px;font-size:13px;color:#e2e8f0;">
+                  <p style="margin:0 0 12px;">The <strong style="color:#ffffff;">Official Approval Email</strong> for Secret Admin Access Code approvals has been changed:</p>
+                  <p style="margin:4px 0;color:#cbd5e1;"><strong style="color:#ffffff;">Requested By:</strong> <span style="color:#38bdf8;font-weight:700;">${BRAND_SAFE}</span></p>
+                  <p style="margin:4px 0;color:#cbd5e1;"><strong style="color:#ffffff;">Previous Email:</strong> <span style="color:#cbd5e1;">${safeEmailText(oldApprover)}</span></p>
+                  <p style="margin:4px 0;color:#cbd5e1;"><strong style="color:#ffffff;">New Official Email:</strong> <span style="color:#34d399;font-weight:700;">${safeEmailText(nextApprover)}</span></p>
+                  <p style="margin:4px 0;color:#cbd5e1;"><strong style="color:#ffffff;">Time (Sri Lanka):</strong> ${slTime}</p>
                 </div>
               </div>
             `,

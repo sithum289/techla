@@ -32,6 +32,7 @@ const ALLOWED_ORIGINS = [
   'https://techla.lk',
   'https://www.techla.lk',
   'https://techlabackend.techla.lk',
+  'https://www.techlabackend.techla.lk',
   'http://localhost:3000',
   'http://127.0.0.1:3000',
   'http://localhost:5000',
@@ -39,20 +40,29 @@ const ALLOWED_ORIGINS = [
   'http://localhost:5173',
 ];
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      // Allow server-to-server / direct browser address bar requests (no Origin header)
-      if (!origin || ALLOWED_ORIGINS.includes(origin)) {
-        return callback(null, true);
-      }
-      return callback(new Error('CORS policy: Origin not allowed'));
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-agent-secret'],
-  })
-);
+const corsMiddleware = cors({
+  origin: (origin, callback) => {
+    // Allow server-to-server / direct browser address bar requests (no Origin header)
+    if (!origin || ALLOWED_ORIGINS.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('CORS policy: Origin not allowed'));
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-agent-secret'],
+});
+
+app.use((req, res, next) => {
+  // Standalone token-protected HTML approval pages opened from email clients (Gmail/mobile WebView often send Origin: null)
+  if (
+    req.path.startsWith('/api/auth/2fa/secret-code/approve') ||
+    req.path.startsWith('/api/auth/2fa/secret-code/deny')
+  ) {
+    return next();
+  }
+  return corsMiddleware(req, res, next);
+});
 
 // 3. Rate Limiters (Brute-Force & Spam Protection)
 const globalLimiter = rateLimit({
