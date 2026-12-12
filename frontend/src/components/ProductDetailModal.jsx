@@ -664,7 +664,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                           className="h-10 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center overflow-hidden"
                         >
                           <img
-                            src="/logos/lankaqr.png"
+                            src="/logos/lankaqr.png?v=2"
                             alt="LankaQR"
                             className="h-8 w-auto object-contain"
                           />

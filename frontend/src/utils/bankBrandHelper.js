@@ -20,7 +20,7 @@ export function getBankBrandMeta(bankName = '') {
     return {
       short: 'HNB',
       label: 'Hatton National Bank',
-      defaultLogo: '/logos/hnb.png',
+      defaultLogo: '/logos/hnb.png?v=2',
       bg: 'bg-[#003366]',
       text: 'text-[#fbbf24]',
       border: 'border-[#004c99]',
@@ -30,7 +30,7 @@ export function getBankBrandMeta(bankName = '') {
     return {
       short: 'LANKAQR',
       label: 'LankaQR',
-      defaultLogo: '/logos/lankaqr.png',
+      defaultLogo: '/logos/lankaqr.png?v=2',
       bg: 'bg-[#1e1b4b]',
       text: 'text-white',
       border: 'border-[#312e81]',

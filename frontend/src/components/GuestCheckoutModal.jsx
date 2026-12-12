@@ -768,7 +768,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                     >
                       <div className="flex items-center justify-between mb-1.5">
                         <img
-                          src="/logos/lankaqr.png"
+                          src="/logos/lankaqr.png?v=2"
                           alt="LankaQR"
                           className="h-7 w-auto rounded object-contain bg-white border border-slate-200 px-1 py-0.5"
                         />
