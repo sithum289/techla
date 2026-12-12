@@ -63,7 +63,6 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
   // Payment State
   const [paymentMethod, setPaymentMethod] = useState('cod'); // 'cod' | 'bank' | 'koko' | 'helapay'
   const [paymentReceipt, setPaymentReceipt] = useState('');
-  const [deliveryMode, setDeliveryMode] = useState('matale_cod'); // 'matale_cod' | 'courier'
   const [selectedCourierId, setSelectedCourierId] = useState('');
 
   // Store Settings (Dynamic Bank details, QR, WhatsApp, COD Area, Hotline)
@@ -162,7 +161,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
   const selectedCourier =
     activeCouriers.find((c) => c.id === selectedCourierId) || activeCouriers[0] || null;
   const activeDeliveryFee =
-    deliveryMode === 'courier' && selectedCourier && showDeliveryCharges
+    selectedCourier && showDeliveryCharges
       ? Math.max(0, Number(selectedCourier.charge) || 0)
       : 0;
   const finalPayableTotal = checkoutTotal + activeDeliveryFee;
@@ -178,14 +177,13 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     setError('');
     setLoading(true);
 
-    const deliveryNoteTag =
-      deliveryMode === 'courier' && selectedCourier
-        ? `[Delivery: ${selectedCourier.name}${
-            showDeliveryCharges && Number(selectedCourier.charge) > 0
-              ? ` — LKR ${Number(selectedCourier.charge).toLocaleString()}`
-              : ''
-          }]`
-        : '[Delivery: Standard Local Delivery]';
+    const deliveryNoteTag = selectedCourier
+      ? `[Courier: ${selectedCourier.name}${
+          showDeliveryCharges && Number(selectedCourier.charge) > 0
+            ? ` — LKR ${Number(selectedCourier.charge).toLocaleString()}`
+            : ''
+        }]`
+      : '';
     const combinedNotes = [deliveryNoteTag, notes.trim()].filter(Boolean).join(' ');
 
     try {
@@ -584,77 +582,52 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
             {/* ===================== STEP 2: DELIVERY, PAYMENT METHOD & BANK / QR DETAILS ===================== */}
             {step === 2 && (
               <div className="space-y-4">
-                {/* Delivery Method Selector: Matale Area COD vs Island-Wide Courier */}
+                {/* Courier Delivery Partner Strip (Always Visible — Pronto Lanka / Active Couriers) */}
                 {activeCouriers.length > 0 && (
-                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-2.5">
-                    <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                      🚚 Select Delivery Option
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setDeliveryMode('matale_cod')}
-                        className={`p-2.5 rounded-xl border text-left transition-all ${
-                          deliveryMode === 'matale_cod'
-                            ? 'border-emerald-500 bg-emerald-500/10 text-slate-900 dark:text-white'
-                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-400'
-                        }`}
-                      >
-                        <span className="font-extrabold text-[11px] block">📍 Standard Delivery</span>
-                        <span className="text-[10px] opacity-80 block">Direct / Showroom</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDeliveryMode('courier')}
-                        className={`p-2.5 rounded-xl border text-left transition-all ${
-                          deliveryMode === 'courier'
-                            ? 'border-sky-500 bg-sky-500/10 text-slate-900 dark:text-white'
-                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-400'
-                        }`}
-                      >
-                        <span className="font-extrabold text-[11px] block">📦 Courier Service</span>
-                        <span className="text-[10px] opacity-80 block">Select Partner</span>
-                      </button>
+                  <div className="p-3 rounded-2xl bg-sky-50/70 dark:bg-sky-950/20 border border-sky-200 dark:border-sky-800/40 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-black uppercase tracking-wider text-sky-700 dark:text-cyan-300 flex items-center gap-1.5">
+                        <i className="fa-solid fa-truck-fast text-sky-500" />
+                        <span>Courier Delivery Partner</span>
+                      </span>
+                      {activeCouriers.length > 1 && (
+                        <span className="text-[10px] text-slate-400">Select Courier</span>
+                      )}
                     </div>
-
-                    {deliveryMode === 'courier' && (
-                      <div className="space-y-1.5 pt-1">
-                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">
-                          Select Delivery Company:
-                        </span>
-                        <div className="space-y-1.5">
-                          {activeCouriers.map((c) => {
-                            const isPicked = (selectedCourier?.id || '') === c.id;
-                            return (
-                              <button
-                                key={c.id}
-                                type="button"
-                                onClick={() => setSelectedCourierId(c.id)}
-                                className={`w-full px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all ${
-                                  isPicked
-                                    ? 'border-sky-500 bg-sky-500/15 text-slate-900 dark:text-white'
-                                    : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#071126] text-slate-700 dark:text-slate-300'
-                                }`}
-                              >
-                                <div>
-                                  <span className="font-extrabold text-xs block">{c.name}</span>
-                                  {c.eta && (
-                                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
-                                      Est: {c.eta}
-                                    </span>
-                                  )}
-                                </div>
-                                {showDeliveryCharges && (
-                                  <span className="font-tech font-black text-xs text-sky-600 dark:text-cyan-400 shrink-0">
-                                    {Number(c.charge) > 0 ? `+ LKR ${Number(c.charge).toLocaleString()}` : 'FREE'}
+                    <div className="space-y-1.5">
+                      {activeCouriers.map((c) => {
+                        const isPicked = (selectedCourier?.id || '') === c.id;
+                        return (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() => setSelectedCourierId(c.id)}
+                            className={`w-full px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all ${
+                              isPicked
+                                ? 'border-sky-500 bg-white dark:bg-[#071126] text-slate-900 dark:text-white shadow-2xs'
+                                : 'border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/5 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2">
+                              <i className="fa-solid fa-box text-sky-500 text-xs shrink-0" />
+                              <div>
+                                <span className="font-extrabold text-xs block">{c.name}</span>
+                                {c.eta && (
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                                    Est: {c.eta}
                                   </span>
                                 )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
+                              </div>
+                            </div>
+                            {showDeliveryCharges && (
+                              <span className="font-tech font-black text-xs text-sky-600 dark:text-cyan-400 shrink-0">
+                                {Number(c.charge) > 0 ? `+ LKR ${Number(c.charge).toLocaleString()}` : 'FREE'}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 
@@ -793,7 +766,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                 
                 {/* 1. COD NOTICE */}
                 {paymentMethod === 'cod' && (
-                  <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-400/40 text-xs space-y-2.5">
+                  <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-400/40 text-xs space-y-2">
                     <div className="flex items-center gap-2 font-black text-emerald-800 dark:text-emerald-300 text-xs sm:text-sm">
                       <i className="fa-solid fa-circle-check text-emerald-500 text-base" />
                       <span>Cash on Delivery Available</span>
@@ -801,9 +774,6 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                     <p className="text-slate-700 dark:text-slate-300 text-[11px] leading-relaxed">
                       Pay in cash directly when your order is delivered to your doorstep. Our team will confirm your order by phone before dispatch.
                     </p>
-                    <div className="p-2 rounded-xl bg-white/80 dark:bg-white/5 border border-emerald-200 dark:border-emerald-800/40 text-[11px] text-slate-600 dark:text-slate-400">
-                      📍 Delivery Address: <span className="font-bold text-slate-800 dark:text-white">{shippingAddress}</span>
-                    </div>
                   </div>
                 )}
 
