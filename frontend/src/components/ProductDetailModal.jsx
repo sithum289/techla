@@ -626,13 +626,13 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                             <div
                               key={acc.id || idx}
                               title={acc.bankName || 'Bank Transfer'}
-                              className="h-9 px-2 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center overflow-hidden"
+                              className="h-10 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center overflow-hidden"
                             >
                               {logoSrc ? (
                                 <img
                                   src={logoSrc}
                                   alt={acc.bankName || 'Bank Logo'}
-                                  className="h-6 w-auto max-w-[76px] object-contain rounded"
+                                  className="h-7 w-auto max-w-[82px] object-contain rounded"
                                 />
                               ) : (
                                 <span
@@ -649,7 +649,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                       {storeSettings.paymentOptions?.koko !== false && (
                         <div
                           title="Koko Pay (3x 0% Interest)"
-                          className="h-9 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center"
+                          className="h-10 px-3 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center"
                         >
                           <span className="font-heading font-black text-xs tracking-tight text-violet-700">
                             KOKO
@@ -661,12 +661,12 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                       {storeSettings.paymentOptions?.helapay !== false && (
                         <div
                           title="Pay with QR (LankaQR)"
-                          className="h-9 px-1.5 rounded-lg bg-[#1c1b52] border border-indigo-900 shadow-xs flex items-center justify-center overflow-hidden"
+                          className="h-10 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center overflow-hidden"
                         >
                           <img
                             src="/logos/lankaqr.png"
                             alt="LankaQR"
-                            className="h-7 w-auto object-contain"
+                            className="h-8 w-auto object-contain"
                           />
                         </div>
                       )}
@@ -675,7 +675,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                       {storeSettings.paymentOptions?.cod !== false && (
                         <div
                           title="Cash on Delivery Available"
-                          className="h-9 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center gap-1"
+                          className="h-10 px-3 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center gap-1"
                         >
                           <i className="fa-solid fa-money-bill-wave text-emerald-600 text-xs" />
                           <span className="font-heading font-black text-[10px] text-emerald-700 uppercase">

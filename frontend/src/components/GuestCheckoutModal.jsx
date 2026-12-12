@@ -770,7 +770,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                         <img
                           src="/logos/lankaqr.png"
                           alt="LankaQR"
-                          className="h-6 w-auto rounded object-contain bg-[#1c1b52] px-1 py-0.5"
+                          className="h-7 w-auto rounded object-contain bg-white border border-slate-200 px-1 py-0.5"
                         />
                         <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
                           paymentMethod === 'helapay' ? 'border-amber-500 bg-amber-500' : 'border-slate-300'
