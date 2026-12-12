@@ -2927,13 +2927,21 @@ export default function AdminDashboard() {
                         <div>
                           <span className="text-slate-400 block text-[10px]">Customer:</span>
                           <p className="font-bold">{order.customerName}</p>
-                          <a href={`tel:${order.customerPhone}`} className="text-techla-600 dark:text-cyan-400 font-bold">
+                          <a href={`tel:${order.customerPhone}`} className="text-techla-600 dark:text-cyan-400 font-bold block">
                             📞 {order.customerPhone}
                           </a>
+                          {order.customerEmail && (
+                            <span className="text-[10px] text-slate-500 break-all block">{order.customerEmail}</span>
+                          )}
                         </div>
                         <div>
-                          <span className="text-slate-400 block text-[10px]">Address:</span>
+                          <span className="text-slate-400 block text-[10px]">Address &amp; Courier:</span>
                           <p className="text-slate-700 dark:text-slate-300">{order.shippingAddress}</p>
+                          {order.notes && (
+                            <p className="text-[10px] font-semibold text-sky-700 dark:text-cyan-300 mt-1 bg-sky-500/10 px-2 py-1 rounded-lg border border-sky-500/20">
+                              📝 {order.notes}
+                            </p>
+                          )}
                         </div>
                         <div>
                           <span className="text-slate-400 block text-[10px]">Payment Method:</span>
@@ -2944,7 +2952,9 @@ export default function AdminDashboard() {
                               ? 'bg-violet-500/10 text-violet-600 border border-violet-500/20'
                               : 'bg-techla-500/10 text-techla-600 dark:text-cyan-400 border border-techla-500/20'
                           }`}>
-                            {order.paymentMethod?.toUpperCase() || 'COD'}
+                            {order.paymentMethod === 'helapay'
+                              ? 'LANKAQR'
+                              : order.paymentMethod?.toUpperCase() || 'COD'}
                           </span>
                           {order.paymentReceipt && (
                             <span className="text-[10px] text-slate-500 block truncate font-mono mt-0.5">
