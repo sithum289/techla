@@ -35,7 +35,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
   const [storeSettings, setStoreSettings] = useState({
     hotlinePhone: '+94 75 640 4100',
     showroomAddress: 'No. 13/6, Nugapitiya, Matale',
-    codAvailableArea: 'Matale & Surrounding Area Only',
+    codAvailableArea: 'Cash on Delivery Available',
     bankName: 'Bank Of Ceylon',
     bankAccounts: [],
     paymentOptions: { cod: true, bank: true, koko: true, helapay: true },
@@ -672,7 +672,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                       {/* Cash on Delivery Tile */}
                       {storeSettings.paymentOptions?.cod !== false && (
                         <div
-                          title="Cash on Delivery (Matale Area)"
+                          title="Cash on Delivery Available"
                           className="h-8 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center gap-1"
                         >
                           <i className="fa-solid fa-money-bill-wave text-emerald-600 text-xs" />
@@ -1021,7 +1021,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                       <i className="fa-solid fa-money-bill-wave text-emerald-500 text-sm w-5 text-center shrink-0" />
                       <div>
                         <strong className="text-slate-900 dark:text-white block">Cash on Delivery</strong>
-                        <span className="text-amber-600 dark:text-amber-400 font-semibold">Matale Area Only</span>
+                        <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Cash on Delivery Available</span>
                       </div>
                     </div>
                   </div>
@@ -1157,8 +1157,8 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                       <span className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white block">
                         Cash on Delivery
                       </span>
-                      <span className="text-[11px] sm:text-xs text-amber-600 dark:text-amber-400 font-bold block">
-                        Matale Area Only
+                      <span className="text-[11px] sm:text-xs text-emerald-600 dark:text-emerald-400 font-bold block">
+                        Cash on Delivery Available
                       </span>
                     </div>
                   </div>

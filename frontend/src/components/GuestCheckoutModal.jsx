@@ -76,7 +76,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     whatsappNumber: '94756404100',
     hotlinePhone: '+94 75 640 4100',
     paymentHotline: '+94 75 640 4100',
-    codAvailableArea: 'Cash on Delivery Available for Matale & Surrounding Area Only',
+    codAvailableArea: 'Cash on Delivery Available',
     kokoInstructions: 'Pay in 3 interest-free monthly installments with Koko. Instant payment link provided after placing order.',
     helaPayInstructions: 'Scan LankaQR / HelaPay with any Sri Lankan bank app (Commercial, Sampath, BOC, FriMi) and send transfer slip to WhatsApp.',
     paymentOptions: { cod: true, bank: true, koko: true, helapay: true },
@@ -185,7 +185,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
               ? ` — LKR ${Number(selectedCourier.charge).toLocaleString()}`
               : ''
           }]`
-        : '[Delivery: Matale Local / COD]';
+        : '[Delivery: Standard Local Delivery]';
     const combinedNotes = [deliveryNoteTag, notes.trim()].filter(Boolean).join(' ');
 
     try {
@@ -351,7 +351,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
               ) : (
                 <div className="space-y-1">
                   <p className="text-xs text-emerald-800 dark:text-emerald-400 font-bold">
-                    🚚 Cash on Delivery (Matale Area Dedicated Delivery)
+                    🚚 Cash on Delivery Available
                   </p>
                   <p className="text-[11px] text-slate-600 dark:text-slate-400">
                     Pay upon physical delivery. Our dispatch representative will call or message your number <span className="font-bold">{orderSuccess.customerPhone}</span> to confirm the delivery schedule.
@@ -600,8 +600,8 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                             : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-400'
                         }`}
                       >
-                        <span className="font-extrabold text-[11px] block">📍 Matale Area</span>
-                        <span className="text-[10px] opacity-80 block">Local Delivery / COD</span>
+                        <span className="font-extrabold text-[11px] block">📍 Standard Delivery</span>
+                        <span className="text-[10px] opacity-80 block">Direct / Showroom</span>
                       </button>
                       <button
                         type="button"
@@ -612,8 +612,8 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                             : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-400'
                         }`}
                       >
-                        <span className="font-extrabold text-[11px] block">📦 Island-Wide Courier</span>
-                        <span className="text-[10px] opacity-80 block">Outside Matale</span>
+                        <span className="font-extrabold text-[11px] block">📦 Courier Service</span>
+                        <span className="text-[10px] opacity-80 block">Select Partner</span>
                       </button>
                     </div>
 
@@ -691,9 +691,8 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                       <span className="font-extrabold text-xs text-slate-900 dark:text-white block">
                         Cash on Delivery
                       </span>
-                      {/* Prominent Matale Area Badge */}
-                      <span className="mt-1 inline-block px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-wider bg-amber-400 text-slate-950 shadow-sm">
-                        📍 Matale Area Only
+                      <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 block">
+                        Cash on Delivery Available
                       </span>
                     </button>
                     )}
@@ -791,17 +790,17 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
 
                 {/* ===================== PAYMENT DETAILS CARD ===================== */}
                 
-                {/* 1. COD SPECIAL NOTICE */}
+                {/* 1. COD NOTICE */}
                 {paymentMethod === 'cod' && (
-                  <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border-2 border-amber-400/50 text-xs space-y-2.5">
-                    <div className="flex items-center gap-2 font-black text-amber-900 dark:text-amber-300 text-xs sm:text-sm">
-                      <i className="fa-solid fa-triangle-exclamation text-amber-500 text-base" />
-                      <span>{settings.codAvailableArea || 'Cash on Delivery: Matale Area Only'}</span>
+                  <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-400/40 text-xs space-y-2.5">
+                    <div className="flex items-center gap-2 font-black text-emerald-800 dark:text-emerald-300 text-xs sm:text-sm">
+                      <i className="fa-solid fa-circle-check text-emerald-500 text-base" />
+                      <span>Cash on Delivery Available</span>
                     </div>
                     <p className="text-slate-700 dark:text-slate-300 text-[11px] leading-relaxed">
-                      ⚠️ <strong>Cash on Delivery is available exclusively for customers in Matale and surrounding regions.</strong> If you are ordering from outside the Matale district, please select <strong>Bank Transfer</strong> or <strong>HelaPay</strong> for courier delivery.
+                      Pay in cash directly when your order is delivered to your doorstep. Our team will confirm your order by phone before dispatch.
                     </p>
-                    <div className="p-2 rounded-xl bg-white/80 dark:bg-white/5 border border-amber-200 dark:border-amber-800/40 text-[11px] text-slate-600 dark:text-slate-400">
+                    <div className="p-2 rounded-xl bg-white/80 dark:bg-white/5 border border-emerald-200 dark:border-emerald-800/40 text-[11px] text-slate-600 dark:text-slate-400">
                       📍 Delivery Address: <span className="font-bold text-slate-800 dark:text-white">{shippingAddress}</span>
                     </div>
                   </div>
@@ -1082,7 +1081,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                       {loading
                         ? 'Placing Order...'
                         : paymentMethod === 'cod'
-                        ? 'Confirm Order (COD - Matale Area)'
+                        ? 'Confirm Order (Cash on Delivery)'
                         : `Confirm Order (${paymentMethod.toUpperCase()})`}
                     </span>
                   </button>

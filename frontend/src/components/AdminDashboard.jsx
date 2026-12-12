@@ -3353,7 +3353,7 @@ export default function AdminDashboard() {
                   </span>
                   <div className="grid grid-cols-2 gap-2">
                     {[
-                      { key: 'cod', label: 'Cash on Delivery (Matale)', icon: 'fa-truck-fast text-emerald-500' },
+                      { key: 'cod', label: 'Cash on Delivery', icon: 'fa-truck-fast text-emerald-500' },
                       { key: 'bank', label: 'Bank Transfer', icon: 'fa-building-columns text-techla-500' },
                       { key: 'koko', label: 'Koko Pay (3×)', icon: 'fa-credit-card text-violet-500' },
                       { key: 'helapay', label: 'Pay with QR (LankaQR)', icon: 'fa-qrcode text-amber-500' },
@@ -3742,7 +3742,7 @@ export default function AdminDashboard() {
                 <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
                   <span className="font-extrabold uppercase tracking-wider text-[11px] text-amber-700 dark:text-amber-400 block flex items-center gap-1.5">
                     <i className="fa-solid fa-truck-fast text-amber-500" />
-                    <span>Cash on Delivery Area Restriction & Support Hotline</span>
+                    <span>Cash on Delivery Notice &amp; Payment Support Hotlines</span>
                   </span>
 
                   <div>
