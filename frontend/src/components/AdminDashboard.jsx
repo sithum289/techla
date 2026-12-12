@@ -10,8 +10,10 @@ import QuotationModal from './QuotationModal';
 import AdminMarketingHub from './AdminMarketingHub';
 import Admin2FASecurity from './Admin2FASecurity';
 import OfficialApprovalEmailCard from './OfficialApprovalEmailCard';
+import AdminContactDirectoryCard from './AdminContactDirectoryCard';
 import { compressAndOptimizeImage } from '../utils/imageOptimizer';
 import { parsePhoneNumbers, joinPhoneList } from '../utils/phoneHelpers';
+import { getBankBrandMeta } from '../utils/bankBrandHelper';
 
 export default function AdminDashboard() {
   const { user, token, isAdmin, loading: authLoading } = useAuth();
@@ -111,7 +113,33 @@ export default function AdminDashboard() {
   const [settingsMsg, setSettingsMsg] = useState('');
   const [settingsLoading, setSettingsLoading] = useState(false);
   const [hotlineList, setHotlineList] = useState(['+94 77 123 4567']);
-  const [paymentHotlineList, setPaymentHotlineList] = useState(['+94 77 123 4567']);
+  const [paymentHotlineList, setPaymentHotlineList] = useState(['+94 75 640 4100']);
+  const [bankAccountsList, setBankAccountsList] = useState([
+    {
+      id: 'bank-1',
+      bankName: '',
+      branchName: '',
+      accountName: '',
+      accountNumber: '',
+      qrImageUrl: '',
+      bankLogoUrl: '',
+    },
+  ]);
+  const [uploadingBankQrIdx, setUploadingBankQrIdx] = useState(null);
+  const [uploadingBankLogoIdx, setUploadingBankLogoIdx] = useState(null);
+  const [paymentOptions, setPaymentOptions] = useState({
+    cod: true,
+    bank: true,
+    koko: true,
+    helapay: true,
+  });
+  const [deliverySettings, setDeliverySettings] = useState({
+    showDeliveryCharges: true,
+    couriers: [
+      { id: 'courier-pronto', name: 'Pronto Lanka', charge: 550, eta: '1–3 Working Days', enabled: true },
+      { id: 'courier-koombiyo', name: 'Koombiyo Delivery', charge: 500, eta: '1–3 Working Days', enabled: true },
+    ],
+  });
 
   // Change Password State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -663,6 +691,37 @@ export default function AdminDashboard() {
           setHotlineList(hotlines.length > 0 ? hotlines : ['']);
           const payHotlines = parsePhoneNumbers(data.paymentHotline);
           setPaymentHotlineList(payHotlines.length > 0 ? payHotlines : ['']);
+          if (Array.isArray(data.bankAccounts) && data.bankAccounts.length > 0) {
+            setBankAccountsList(data.bankAccounts);
+          } else if (data.bankName || data.accountNumber) {
+            setBankAccountsList([
+              {
+                id: 'bank-1',
+                bankName: data.bankName || '',
+                branchName: data.branchName || '',
+                accountName: data.accountName || '',
+                accountNumber: data.accountNumber || '',
+                qrImageUrl: data.bankQrCodeUrl || '',
+                bankLogoUrl: '',
+              },
+            ]);
+          }
+          if (data.paymentOptions && typeof data.paymentOptions === 'object') {
+            setPaymentOptions({
+              cod: data.paymentOptions.cod !== false,
+              bank: data.paymentOptions.bank !== false,
+              koko: data.paymentOptions.koko !== false,
+              helapay: data.paymentOptions.helapay !== false,
+            });
+          }
+          if (data.deliverySettings && typeof data.deliverySettings === 'object') {
+            setDeliverySettings({
+              showDeliveryCharges: data.deliverySettings.showDeliveryCharges !== false,
+              couriers: Array.isArray(data.deliverySettings.couriers)
+                ? data.deliverySettings.couriers
+                : [],
+            });
+          }
         }
       }
     } catch (err) {
@@ -882,10 +941,22 @@ export default function AdminDashboard() {
     try {
       const joinedHotlines = joinPhoneList(hotlineList);
       const joinedPaymentHotlines = joinPhoneList(paymentHotlineList);
+      const cleanBanks = bankAccountsList.filter(
+        (b) => b.bankName?.trim() || b.accountNumber?.trim() || b.accountName?.trim()
+      );
+      const primaryBank = cleanBanks[0] || {};
       const payload = {
         ...siteSettings,
         hotlinePhone: joinedHotlines || siteSettings.hotlinePhone,
         paymentHotline: joinedPaymentHotlines || siteSettings.paymentHotline,
+        bankName: primaryBank.bankName ?? siteSettings.bankName,
+        branchName: primaryBank.branchName ?? siteSettings.branchName,
+        accountName: primaryBank.accountName ?? siteSettings.accountName,
+        accountNumber: primaryBank.accountNumber ?? siteSettings.accountNumber,
+        bankQrCodeUrl: primaryBank.qrImageUrl ?? '',
+        bankAccounts: cleanBanks,
+        paymentOptions,
+        deliverySettings,
       };
       const res = await fetch(`${API_BASE_URL}/settings`, {
         method: 'PUT',
@@ -897,9 +968,14 @@ export default function AdminDashboard() {
       });
       const data = await res.json();
       if (res.ok) {
-        setSiteSettings(payload);
+        setSiteSettings(data);
+        if (Array.isArray(data.bankAccounts) && data.bankAccounts.length > 0) {
+          setBankAccountsList(data.bankAccounts);
+        }
+        if (data.paymentOptions) setPaymentOptions(data.paymentOptions);
+        if (data.deliverySettings) setDeliverySettings(data.deliverySettings);
         invalidateClientCache('settings');
-        setSettingsMsg('✅ Settings updated successfully!');
+        setSettingsMsg('✅ Settings, Payment Toggles, Bank Accounts & Delivery Partners updated!');
       } else {
         setSettingsMsg(`❌ ${data.error || 'Failed to update settings'}`);
       }
@@ -907,6 +983,50 @@ export default function AdminDashboard() {
       setSettingsMsg('❌ Network error updating settings');
     } finally {
       setSettingsLoading(false);
+    }
+  };
+
+  const handleBankLogoFileUpload = async (bankIdx, file) => {
+    if (!file) return;
+    setUploadingBankLogoIdx(bankIdx);
+    setSettingsMsg('');
+    try {
+      const result = await compressAndOptimizeImage(file, 240, 240, 0.88, 35);
+      const logoDataUrl = typeof result === 'string' ? result : result?.dataUrl || '';
+      if (!logoDataUrl || !logoDataUrl.startsWith('data:image/')) {
+        throw new Error('Could not encode bank logo');
+      }
+      setBankAccountsList((prev) =>
+        prev.map((acc, i) => (i === bankIdx ? { ...acc, bankLogoUrl: logoDataUrl } : acc))
+      );
+      setSettingsMsg('✅ Bank logo attached! Click "Save Bank & Payment Settings" below to publish.');
+    } catch (err) {
+      setSettingsMsg(`❌ Bank logo upload failed: ${err.message || 'Invalid image'}`);
+    } finally {
+      setUploadingBankLogoIdx(null);
+    }
+  };
+
+  const handleBankQrFileUpload = async (bankIdx, file) => {
+    if (!file) return;
+    setUploadingBankQrIdx(bankIdx);
+    setSettingsMsg('');
+    try {
+      const result = await compressAndOptimizeImage(file, 680, 680, 0.9, 95);
+      const qrDataUrl = typeof result === 'string' ? result : result?.dataUrl || '';
+      if (!qrDataUrl || !qrDataUrl.startsWith('data:image/')) {
+        throw new Error('Could not encode QR image');
+      }
+      setBankAccountsList((prev) =>
+        prev.map((acc, i) => (i === bankIdx ? { ...acc, qrImageUrl: qrDataUrl } : acc))
+      );
+      setSettingsMsg(
+        `✅ QR image uploaded (${result?.compressedSizeKB || ''} KB)! Click "Save Bank & Payment Settings" below to publish.`
+      );
+    } catch (err) {
+      setSettingsMsg(`❌ QR upload failed: ${err.message || 'Invalid image'}`);
+    } finally {
+      setUploadingBankQrIdx(null);
     }
   };
 
@@ -3186,14 +3306,36 @@ export default function AdminDashboard() {
               onSubmit={handleSaveSettings}
               className="p-6 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-4"
             >
-              <div>
-                <h3 className="font-heading font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
-                  <i className="fa-solid fa-building-columns text-emerald-500" />
-                  <span>Bank Accounts, LankaQR & Payment Methods</span>
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Update bank account details, LankaQR code image URL, Koko Pay & HelaPay shown at checkout.
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-heading font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
+                    <i className="fa-solid fa-building-columns text-emerald-500" />
+                    <span>Bank Accounts, LankaQR &amp; Payment Methods</span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Add unlimited bank accounts &amp; upload each bank&apos;s real QR image from your files (no fake auto-generated QR).
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBankAccountsList((prev) => [
+                      ...prev,
+                      {
+                        id: `bank-${Date.now()}`,
+                        bankName: '',
+                        branchName: '',
+                        accountName: '',
+                        accountNumber: '',
+                        qrImageUrl: '',
+                      },
+                    ])
+                  }
+                  className="px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-extrabold text-[11px] flex items-center gap-1.5 shrink-0 transition-all"
+                >
+                  <i className="fa-solid fa-plus text-[10px]" />
+                  <span>Add Bank Account</span>
+                </button>
               </div>
 
               {settingsMsg && (
@@ -3202,72 +3344,399 @@ export default function AdminDashboard() {
                 </div>
               )}
 
-              <div className="space-y-3 text-xs">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                      Bank Name
-                    </label>
-                    <input
-                      type="text"
-                      value={siteSettings.bankName || ''}
-                      onChange={(e) => setSiteSettings({ ...siteSettings, bankName: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white"
-                      placeholder="Commercial Bank of Ceylon"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                      Branch Name
-                    </label>
-                    <input
-                      type="text"
-                      value={siteSettings.branchName || ''}
-                      onChange={(e) => setSiteSettings({ ...siteSettings, branchName: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white"
-                      placeholder="Kollupitiya Branch"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                      Account Name / Beneficiary
-                    </label>
-                    <input
-                      type="text"
-                      value={siteSettings.accountName || ''}
-                      onChange={(e) => setSiteSettings({ ...siteSettings, accountName: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white"
-                      placeholder="TECHLA (PVT) LTD"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                      Account Number
-                    </label>
-                    <input
-                      type="text"
-                      value={siteSettings.accountNumber || ''}
-                      onChange={(e) => setSiteSettings({ ...siteSettings, accountNumber: e.target.value })}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-bold text-techla-600 dark:text-cyan-400 tracking-wider font-tech"
-                      placeholder="100012345678"
-                    />
+              <div className="space-y-4 text-xs">
+                {/* 0. INDIVIDUAL PAYMENT METHOD ON / OFF TOGGLES */}
+                <div className="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/25 space-y-2.5">
+                  <span className="font-extrabold uppercase tracking-wider text-[11px] text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
+                    <i className="fa-solid fa-toggle-on text-indigo-500" />
+                    <span>Enable / Disable Checkout Payment Methods</span>
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { key: 'cod', label: 'Cash on Delivery (Matale)', icon: 'fa-truck-fast text-emerald-500' },
+                      { key: 'bank', label: 'Bank Transfer', icon: 'fa-building-columns text-techla-500' },
+                      { key: 'koko', label: 'Koko Pay (3×)', icon: 'fa-credit-card text-violet-500' },
+                      { key: 'helapay', label: 'Pay with QR (LankaQR)', icon: 'fa-qrcode text-amber-500' },
+                    ].map((opt) => (
+                      <label
+                        key={opt.key}
+                        className={`flex items-center gap-2 p-2.5 rounded-xl border cursor-pointer select-none transition-all ${
+                          paymentOptions[opt.key]
+                            ? 'bg-white dark:bg-[#071126] border-indigo-400/50 text-slate-900 dark:text-white'
+                            : 'bg-slate-100/70 dark:bg-white/5 border-slate-200 dark:border-white/10 text-slate-400 line-through'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(paymentOptions[opt.key])}
+                          onChange={(e) =>
+                            setPaymentOptions((prev) => ({ ...prev, [opt.key]: e.target.checked }))
+                          }
+                          className="w-4 h-4 accent-indigo-600 cursor-pointer shrink-0"
+                        />
+                        <i className={`fa-solid ${opt.icon} text-xs shrink-0`} />
+                        <span className="font-bold text-[11px] leading-tight">{opt.label}</span>
+                      </label>
+                    ))}
                   </div>
                 </div>
 
-                <div>
-                  <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                    LankaQR / Payment QR Image URL (Optional)
+                {/* Unlimited Bank Accounts + Per-Account Real QR Upload & Bank Logo */}
+                <div className="space-y-3">
+                  {bankAccountsList.map((bank, bIdx) => {
+                    const brand = getBankBrandMeta(bank.bankName);
+                    return (
+                    <div
+                      key={bank.id || bIdx}
+                      className="p-3.5 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
+                          {bank.bankLogoUrl ? (
+                            <img
+                              src={bank.bankLogoUrl}
+                              alt={bank.bankName || 'Bank'}
+                              className="w-6 h-6 rounded-md object-contain bg-white border border-slate-200 p-0.5"
+                            />
+                          ) : (
+                            <span
+                              className={`px-1.5 py-0.5 rounded-md text-[9px] font-black border ${brand.bg} ${brand.text} ${brand.border}`}
+                            >
+                              {brand.short}
+                            </span>
+                          )}
+                          <span>Bank Account #{bIdx + 1}</span>
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <label className="px-2 py-1 rounded-lg bg-white dark:bg-white/10 hover:bg-slate-100 border border-slate-200 dark:border-white/15 text-slate-700 dark:text-slate-200 font-bold text-[10px] cursor-pointer flex items-center gap-1">
+                            <i className={`fa-solid ${uploadingBankLogoIdx === bIdx ? 'fa-spinner fa-spin' : 'fa-image'} text-[9px] text-techla-500`} />
+                            <span>{bank.bankLogoUrl ? 'Change Logo' : 'Upload Logo'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) handleBankLogoFileUpload(bIdx, f);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          {bank.bankLogoUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBankAccountsList((prev) =>
+                                  prev.map((item, i) => (i === bIdx ? { ...item, bankLogoUrl: '' } : item))
+                                )
+                              }
+                              className="px-1.5 py-1 rounded-lg bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300 text-[10px] font-bold"
+                              title="Reset to auto bank badge"
+                            >
+                              ×
+                            </button>
+                          )}
+                          {bankAccountsList.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBankAccountsList((prev) => prev.filter((_, i) => i !== bIdx))
+                              }
+                              className="px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 font-bold text-[10px] flex items-center gap-1"
+                            >
+                              <i className="fa-solid fa-trash-can text-[9px]" />
+                              <span>Remove</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block font-bold uppercase tracking-wider text-[10px] text-slate-400 mb-1">
+                            Bank Name
+                          </label>
+                          <input
+                            type="text"
+                            value={bank.bankName || ''}
+                            onChange={(e) =>
+                              setBankAccountsList((prev) =>
+                                prev.map((item, i) => (i === bIdx ? { ...item, bankName: e.target.value } : item))
+                              )
+                            }
+                            className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white"
+                            placeholder="Bank of Ceylon / Commercial Bank"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold uppercase tracking-wider text-[10px] text-slate-400 mb-1">
+                            Branch Name
+                          </label>
+                          <input
+                            type="text"
+                            value={bank.branchName || ''}
+                            onChange={(e) =>
+                              setBankAccountsList((prev) =>
+                                prev.map((item, i) => (i === bIdx ? { ...item, branchName: e.target.value } : item))
+                              )
+                            }
+                            className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white"
+                            placeholder="Matale / Ukuwela Branch"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold uppercase tracking-wider text-[10px] text-slate-400 mb-1">
+                            Account Name / Beneficiary
+                          </label>
+                          <input
+                            type="text"
+                            value={bank.accountName || ''}
+                            onChange={(e) =>
+                              setBankAccountsList((prev) =>
+                                prev.map((item, i) => (i === bIdx ? { ...item, accountName: e.target.value } : item))
+                              )
+                            }
+                            className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white"
+                            placeholder="TECHLA (PVT) LTD"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold uppercase tracking-wider text-[10px] text-slate-400 mb-1">
+                            Account Number
+                          </label>
+                          <input
+                            type="text"
+                            value={bank.accountNumber || ''}
+                            onChange={(e) =>
+                              setBankAccountsList((prev) =>
+                                prev.map((item, i) => (i === bIdx ? { ...item, accountNumber: e.target.value } : item))
+                              )
+                            }
+                            className="w-full px-3 py-2 rounded-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 text-xs font-bold text-techla-600 dark:text-cyan-400 tracking-wider font-tech"
+                            placeholder="0008634434"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Real LankaQR / Bank QR Image File Upload (Optional per Bank) */}
+                      <div className="pt-2 border-t border-slate-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          {bank.qrImageUrl ? (
+                            <img
+                              src={bank.qrImageUrl}
+                              alt={`${bank.bankName || 'Bank'} QR`}
+                              className="w-14 h-14 rounded-xl object-contain bg-white border border-slate-200 p-1 shadow-sm"
+                            />
+                          ) : (
+                            <div className="w-14 h-14 rounded-xl bg-white dark:bg-white/5 border border-dashed border-slate-300 dark:border-white/20 flex items-center justify-center text-slate-400">
+                              <i className="fa-solid fa-qrcode text-lg opacity-50" />
+                            </div>
+                          )}
+                          <div>
+                            <span className="font-extrabold text-[11px] text-slate-800 dark:text-slate-200 block">
+                              Bank / LankaQR Image (Optional)
+                            </span>
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                              {bank.qrImageUrl
+                                ? '✅ Real QR uploaded — will show next to this bank at checkout.'
+                                : 'No QR uploaded (only bank details will show at checkout).'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <label className="px-3 py-1.5 rounded-xl bg-techla-600 hover:bg-techla-500 text-white font-extrabold text-[11px] cursor-pointer flex items-center gap-1.5 shadow-sm transition-all">
+                            <i className={`fa-solid ${uploadingBankQrIdx === bIdx ? 'fa-spinner fa-spin' : 'fa-upload'} text-[10px]`} />
+                            <span>
+                              {uploadingBankQrIdx === bIdx
+                                ? 'Uploading...'
+                                : bank.qrImageUrl
+                                ? 'Replace QR'
+                                : 'Upload QR File'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => {
+                                const f = e.target.files?.[0];
+                                if (f) handleBankQrFileUpload(bIdx, f);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          {bank.qrImageUrl && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setBankAccountsList((prev) =>
+                                  prev.map((item, i) => (i === bIdx ? { ...item, qrImageUrl: '' } : item))
+                                )
+                              }
+                              className="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 font-bold text-[11px]"
+                            >
+                              Remove QR
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    );
+                  })}
+                </div>
+
+                {/* ISLAND-WIDE COURIER / DELIVERY PARTNERS & OPTIONAL CHARGES */}
+                <div className="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/30 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-extrabold uppercase tracking-wider text-[11px] text-sky-800 dark:text-cyan-300 flex items-center gap-1.5">
+                      <i className="fa-solid fa-box-open text-sky-500" />
+                      <span>Island-Wide Delivery Companies (Outside Matale)</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setDeliverySettings((prev) => ({
+                          ...prev,
+                          couriers: [
+                            ...(prev.couriers || []),
+                            {
+                              id: `courier-${Date.now()}`,
+                              name: '',
+                              charge: 550,
+                              eta: '1–3 Working Days',
+                              enabled: true,
+                            },
+                          ],
+                        }))
+                      }
+                      className="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-[10px] flex items-center gap-1"
+                    >
+                      <i className="fa-solid fa-plus text-[9px]" />
+                      <span>Add Courier</span>
+                    </button>
+                  </div>
+
+                  {/* Hide / Show Delivery Charges Toggle */}
+                  <label className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/80 dark:bg-[#071126] border border-sky-500/25 cursor-pointer select-none">
+                    <div>
+                      <span className="font-extrabold text-[11px] text-slate-900 dark:text-white block">
+                        Show Delivery Charges to Customers
+                      </span>
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                        Turn OFF to hide LKR delivery fees on Product &amp; Checkout pages (courier names still show).
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(deliverySettings.showDeliveryCharges)}
+                      onChange={(e) =>
+                        setDeliverySettings((prev) => ({
+                          ...prev,
+                          showDeliveryCharges: e.target.checked,
+                        }))
+                      }
+                      className="w-4 h-4 accent-sky-600 cursor-pointer shrink-0"
+                    />
                   </label>
-                  <input
-                    type="url"
-                    value={siteSettings.bankQrCodeUrl || ''}
-                    onChange={(e) => setSiteSettings({ ...siteSettings, bankQrCodeUrl: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-medium"
-                    placeholder="https://... (Leave empty to auto-generate standard QR)"
-                  />
+
+                  <div className="space-y-2">
+                    {(deliverySettings.couriers || []).map((c, cIdx) => (
+                      <div
+                        key={c.id || cIdx}
+                        className="p-2.5 rounded-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 space-y-2"
+                      >
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                          <div className="sm:col-span-5">
+                            <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">
+                              Delivery Company
+                            </label>
+                            <input
+                              type="text"
+                              value={c.name || ''}
+                              onChange={(e) =>
+                                setDeliverySettings((prev) => ({
+                                  ...prev,
+                                  couriers: prev.couriers.map((item, i) =>
+                                    i === cIdx ? { ...item, name: e.target.value } : item
+                                  ),
+                                }))
+                              }
+                              placeholder="Pronto Lanka / Koombiyo"
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-900 dark:text-white"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">
+                              Charge (LKR)
+                            </label>
+                            <input
+                              type="number"
+                              min="0"
+                              value={c.charge ?? 0}
+                              onChange={(e) =>
+                                setDeliverySettings((prev) => ({
+                                  ...prev,
+                                  couriers: prev.couriers.map((item, i) =>
+                                    i === cIdx ? { ...item, charge: Number(e.target.value) || 0 } : item
+                                  ),
+                                }))
+                              }
+                              placeholder="550"
+                              className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-bold text-techla-600 dark:text-cyan-400"
+                            />
+                          </div>
+                          <div className="sm:col-span-4">
+                            <label className="block text-[9px] font-bold uppercase text-slate-400 mb-0.5">
+                              Est. Time
+                            </label>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={c.eta || ''}
+                                onChange={(e) =>
+                                  setDeliverySettings((prev) => ({
+                                    ...prev,
+                                    couriers: prev.couriers.map((item, i) =>
+                                      i === cIdx ? { ...item, eta: e.target.value } : item
+                                    ),
+                                  }))
+                                }
+                                placeholder="1–3 Days"
+                                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs"
+                              />
+                              <input
+                                type="checkbox"
+                                checked={c.enabled !== false}
+                                onChange={(e) =>
+                                  setDeliverySettings((prev) => ({
+                                    ...prev,
+                                    couriers: prev.couriers.map((item, i) =>
+                                      i === cIdx ? { ...item, enabled: e.target.checked } : item
+                                    ),
+                                  }))
+                                }
+                                title="Enable / Disable this courier"
+                                className="w-4 h-4 accent-emerald-600 cursor-pointer shrink-0"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDeliverySettings((prev) => ({
+                                    ...prev,
+                                    couriers: prev.couriers.filter((_, i) => i !== cIdx),
+                                  }))
+                                }
+                                className="w-7 h-7 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 flex items-center justify-center shrink-0"
+                                title="Remove courier"
+                              >
+                                <i className="fa-solid fa-trash-can text-[10px]" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3">
@@ -3468,6 +3937,9 @@ export default function AdminDashboard() {
 
             {/* 3. Official Security Approval Email (Change Protected by 6-Digit 2FA Code) */}
             <OfficialApprovalEmailCard token={token} />
+
+            {/* 4. Dedicated Contact Us Page Setup (Unlimited Department Phones & Emails) */}
+            <AdminContactDirectoryCard token={token} />
 
           </div>
         )}

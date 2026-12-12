@@ -20,8 +20,8 @@ export default function ContactForm() {
   const [submitted, setSubmitted] = useState(false);
   const [formError, setFormError] = useState('');
   const [siteSettings, setSiteSettings] = useState({
-    hotlinePhone: '+94 77 123 4567',
-    whatsappNumber: '94771234567',
+    hotlinePhone: '+94 75 640 4100',
+    whatsappNumber: '94756404100',
     storeEmail: 'support@techla.lk',
     showroomAddress: 'No. 13/6, Nugapitiya, Matale',
   });

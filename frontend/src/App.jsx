@@ -28,6 +28,7 @@ import BackgroundCanvas from './components/BackgroundCanvas';
 import AuthModal from './components/AuthModal';
 import AdminDashboard from './components/AdminDashboard';
 import OrderTrackingPage from './components/OrderTrackingPage';
+import ContactUsPage from './components/ContactUsPage';
 import { DEFAULT_STORE_CARDS, findStoreCard } from './constants/storeCards';
 import {
   getCachedStoreCards,
@@ -364,6 +365,18 @@ function StoreRoutes() {
               onSelectCategory={handleSelectCategory}
             >
               <OrderTrackingPage />
+            </StoreLayout>
+          }
+        />
+        <Route
+          path="/contact"
+          element={
+            <StoreLayout
+              searchQuery={searchQuery}
+              onSearchChange={handleSearchChange}
+              onSelectCategory={handleSelectCategory}
+            >
+              <ContactUsPage />
             </StoreLayout>
           }
         />

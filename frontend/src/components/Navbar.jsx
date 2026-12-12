@@ -282,6 +282,13 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
               IT Solutions
             </Link>
             <Link
+              to="/contact"
+              className="text-slate-700 dark:text-slate-200 hover:text-techla-600 dark:hover:text-cyan-400 transition-colors flex items-center gap-1"
+            >
+              <i className="fa-solid fa-headset text-[11px] text-techla-500 dark:text-cyan-400" />
+              <span>Contact Us</span>
+            </Link>
+            <Link
               to="/track-order"
               className="px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 transition-all flex items-center gap-1.5"
             >
@@ -569,6 +576,13 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
           </div>
 
           <div className="border-t border-slate-200 dark:border-white/10 pt-3 space-y-1">
+            <Link
+              to="/contact"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block py-2 font-bold text-emerald-600 dark:text-emerald-400"
+            >
+              📞 Contact Us &amp; Customer Support
+            </Link>
             <Link
               to="/it-solutions"
               onClick={() => setMobileMenuOpen(false)}

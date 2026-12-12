@@ -2,16 +2,25 @@ import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import TechlaLogo from './TechlaLogo';
 import { fetchSettingsCached } from '../utils/storeCache';
+import { parsePhoneNumbers, toTelHref } from '../utils/phoneHelpers';
 
 export default function Footer() {
   const navigate = useNavigate();
   const [whatsappNum, setWhatsappNum] = useState('94771234567');
+  const [hotlinePhone, setHotlinePhone] = useState('+94 75 640 4100');
+  const [storeEmail, setStoreEmail] = useState('support@techla.lk');
 
   useEffect(() => {
     fetchSettingsCached()
       .then((data) => {
         if (data?.whatsappNumber) {
           setWhatsappNum(data.whatsappNumber.replace(/[^0-9]/g, ''));
+        }
+        if (data?.hotlinePhone) {
+          setHotlinePhone(data.hotlinePhone);
+        }
+        if (data?.storeEmail) {
+          setStoreEmail(data.storeEmail);
         }
       })
       .catch(() => {});
@@ -110,16 +119,40 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Support */}
+          {/* Customer Support */}
           <div className="space-y-3">
-            <h4 className="font-heading text-sm font-bold text-white uppercase tracking-wider font-tech">Quick Support</h4>
+            <h4 className="font-heading text-sm font-bold text-white uppercase tracking-wider font-tech">Customer Support</h4>
             <ul className="space-y-2">
-              <li><a href="#about" onClick={scrollToHomeSection('about')} className="hover:text-cyanGlow transition-colors">About Us</a></li>
-              <li><a href="#contact" onClick={scrollToHomeSection('contact')} className="hover:text-cyanGlow transition-colors">Request a Quote</a></li>
+              <li>
+                <Link to="/contact" className="text-cyanGlow font-bold hover:text-white transition-colors inline-flex items-center gap-1.5">
+                  <i className="fa-solid fa-headset text-[11px]" />
+                  <span>Contact Us (All Numbers &amp; Support)</span>
+                </Link>
+              </li>
+              <li><Link to="/track-order" className="hover:text-cyanGlow transition-colors">Track Your Order</Link></li>
               <li><a href={`https://wa.me/${whatsappNum}`} target="_blank" rel="noopener noreferrer" className="hover:text-cyanGlow transition-colors">Emergency WhatsApp</a></li>
-              <li><a href="#contact" onClick={scrollToHomeSection('contact')} className="hover:text-cyanGlow transition-colors">Warranty & RMA Policy</a></li>
-              <li><a href="#contact" onClick={scrollToHomeSection('contact')} className="hover:text-cyanGlow transition-colors">Corporate AMC Inquiries</a></li>
+              <li><a href="#about" onClick={scrollToHomeSection('about')} className="hover:text-cyanGlow transition-colors">About Us</a></li>
+              <li><Link to="/contact" className="hover:text-cyanGlow transition-colors">Warranty &amp; RMA Policy</Link></li>
             </ul>
+            <div className="pt-2 border-t border-white/10 space-y-1 text-[11px]">
+              {parsePhoneNumbers(hotlinePhone).slice(0, 2).map((num, idx) => (
+                <a
+                  key={idx}
+                  href={toTelHref(num)}
+                  className="block text-slate-300 hover:text-cyanGlow transition-colors"
+                >
+                  <i className="fa-solid fa-phone text-[10px] mr-1.5 text-techla-400" />
+                  {num}
+                </a>
+              ))}
+              <a
+                href={`mailto:${storeEmail}`}
+                className="block text-slate-300 hover:text-cyanGlow transition-colors break-all"
+              >
+                <i className="fa-solid fa-envelope text-[10px] mr-1.5 text-techla-400" />
+                {storeEmail}
+              </a>
+            </div>
           </div>
 
         </div>

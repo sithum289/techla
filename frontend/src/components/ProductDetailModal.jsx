@@ -7,6 +7,7 @@ import { API_BASE_URL } from '../constants/api';
 import GuestCheckoutModal from './GuestCheckoutModal';
 import QuotationModal from './QuotationModal';
 import { parsePhoneNumbers, toTelHref } from '../utils/phoneHelpers';
+import { getBankBrandMeta } from '../utils/bankBrandHelper';
 
 export default function ProductDetailModal({ product: initialProduct, initialVariantIdx = 0, onClose }) {
   const { addToCart } = useCart();
@@ -32,10 +33,13 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
     setOpenMobileSection((prev) => (prev === key ? null : key));
   const [whatsappNum, setWhatsappNum] = useState('94771234567');
   const [storeSettings, setStoreSettings] = useState({
-    hotlinePhone: '+94 77 123 4567',
-    showroomAddress: 'Matale / Colombo, Sri Lanka',
+    hotlinePhone: '+94 75 640 4100',
+    showroomAddress: 'No. 13/6, Nugapitiya, Matale',
     codAvailableArea: 'Matale & Surrounding Area Only',
-    bankName: 'Commercial Bank of Ceylon',
+    bankName: 'Bank Of Ceylon',
+    bankAccounts: [],
+    paymentOptions: { cod: true, bank: true, koko: true, helapay: true },
+    deliverySettings: { showDeliveryCharges: true, couriers: [] },
     kokoEnabled: true,
     helaPayEnabled: true,
   });
@@ -49,14 +53,23 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
           if (data.whatsappNumber) {
             setWhatsappNum(data.whatsappNumber.replace(/[^0-9]/g, ''));
           }
+          const payOpts = {
+            cod: data.paymentOptions?.cod !== false,
+            bank: data.paymentOptions?.bank !== false,
+            koko: data.paymentOptions?.koko !== false,
+            helapay: data.paymentOptions?.helapay !== false,
+          };
           setStoreSettings((prev) => ({
             ...prev,
             hotlinePhone: data.hotlinePhone || data.paymentHotline || prev.hotlinePhone,
             showroomAddress: data.showroomAddress || prev.showroomAddress,
             codAvailableArea: data.codAvailableArea || prev.codAvailableArea,
             bankName: data.bankName || prev.bankName,
-            kokoEnabled: data.kokoEnabled !== undefined ? Boolean(data.kokoEnabled) : prev.kokoEnabled,
-            helaPayEnabled: data.helaPayEnabled !== undefined ? Boolean(data.helaPayEnabled) : prev.helaPayEnabled,
+            bankAccounts: Array.isArray(data.bankAccounts) ? data.bankAccounts : prev.bankAccounts,
+            paymentOptions: payOpts,
+            deliverySettings: data.deliverySettings || prev.deliverySettings,
+            kokoEnabled: payOpts.koko,
+            helaPayEnabled: payOpts.helapay,
           }));
         }
       })
@@ -575,8 +588,8 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                     )}
                   </div>
 
-                  {/* Live Koko 3x Installment Calculation Banner */}
-                  {storeSettings.kokoEnabled && price > 0 && (
+                  {/* Live Koko 3x Installment Calculation Banner (Only when Koko is Enabled in Admin) */}
+                  {storeSettings.paymentOptions?.koko !== false && price > 0 && (
                     <div className="p-2 rounded-xl bg-violet-500/10 border border-violet-500/25 flex items-center justify-between gap-2 text-[11px]">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="px-1.5 py-0.5 rounded bg-violet-600 text-white text-[9px] font-black uppercase tracking-wider shrink-0">
@@ -591,6 +604,115 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                       </span>
                     </div>
                   )}
+
+                  {/* Guaranteed Safe & Secure Checkout — Tudo.lk Style Clean Logo Tiles */}
+                  <div className="pt-2 space-y-2">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      <i className="fa-solid fa-shield-halved text-emerald-500 text-xs" />
+                      <span>Guaranteed Safe &amp; Secure Checkout:</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {/* Bank Logo Tiles (Shows Admin's Uploaded Bank Logo OR Official Color Emblem) */}
+                      {storeSettings.paymentOptions?.bank !== false &&
+                        (storeSettings.bankAccounts?.length > 0
+                          ? storeSettings.bankAccounts
+                          : storeSettings.bankName
+                          ? [{ id: 'b1', bankName: storeSettings.bankName, bankLogoUrl: '' }]
+                          : []
+                        ).map((acc, idx) => {
+                          const brand = getBankBrandMeta(acc.bankName);
+                          return (
+                            <div
+                              key={acc.id || idx}
+                              title={acc.bankName || 'Bank Transfer'}
+                              className="h-8 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center gap-1.5"
+                            >
+                              {acc.bankLogoUrl ? (
+                                <img
+                                  src={acc.bankLogoUrl}
+                                  alt={acc.bankName || 'Bank Logo'}
+                                  className="h-5 w-auto max-w-[76px] object-contain"
+                                />
+                              ) : (
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[10px] font-black tracking-wide leading-none border ${brand.bg} ${brand.text} ${brand.border}`}
+                                >
+                                  {brand.short}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
+
+                      {/* KOKO Logo Tile */}
+                      {storeSettings.paymentOptions?.koko !== false && (
+                        <div
+                          title="Koko Pay (3x 0% Interest)"
+                          className="h-8 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center"
+                        >
+                          <span className="font-heading font-black text-xs tracking-tight text-violet-700">
+                            KOKO
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Pay with QR / LankaQR Logo Tile */}
+                      {storeSettings.paymentOptions?.helapay !== false && (
+                        <div
+                          title="Pay with QR (LankaQR / HelaPay)"
+                          className="h-8 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center gap-1"
+                        >
+                          <i className="fa-solid fa-qrcode text-rose-600 text-xs" />
+                          <span className="font-heading font-black text-[11px] tracking-tight text-slate-900">
+                            Lanka<span className="text-rose-600">QR</span>
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Cash on Delivery Tile */}
+                      {storeSettings.paymentOptions?.cod !== false && (
+                        <div
+                          title="Cash on Delivery (Matale Area)"
+                          className="h-8 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center gap-1"
+                        >
+                          <i className="fa-solid fa-money-bill-wave text-emerald-600 text-xs" />
+                          <span className="font-heading font-black text-[10px] text-emerald-700 uppercase">
+                            COD
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Active Island-Wide Courier Partners Strip (Charges Shown/Hidden per Admin Setting) */}
+                  {(() => {
+                    const activeCouriers = (storeSettings.deliverySettings?.couriers || []).filter(
+                      (c) => c && c.enabled !== false && c.name
+                    );
+                    if (activeCouriers.length === 0) return null;
+                    const showFees = storeSettings.deliverySettings?.showDeliveryCharges !== false;
+                    return (
+                      <div className="pt-1.5 border-t border-slate-200/70 dark:border-white/10 flex flex-wrap items-center gap-1.5 text-[10px]">
+                        <span className="font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                          <i className="fa-solid fa-box-open text-sky-500" />
+                          <span>Island-Wide Courier:</span>
+                        </span>
+                        {activeCouriers.map((c, idx) => (
+                          <span
+                            key={c.id || idx}
+                            className="px-2 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/25 text-sky-700 dark:text-cyan-300 font-bold"
+                          >
+                            {c.name}
+                            {showFees && Number(c.charge) > 0
+                              ? ` • LKR ${Number(c.charge).toLocaleString()}`
+                              : showFees && Number(c.charge) === 0
+                              ? ' • Free'
+                              : ''}
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
 
                   <div className="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5 pt-0.5">
                     <i className="fa-solid fa-shield-check" />

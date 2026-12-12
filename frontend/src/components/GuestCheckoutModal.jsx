@@ -13,6 +13,7 @@ import {
 } from '../utils/validators';
 import { saveRecentOrder } from '../utils/recentOrders';
 import { parsePhoneNumbers, toTelHref } from '../utils/phoneHelpers';
+import { getBankBrandMeta } from '../utils/bankBrandHelper';
 
 export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
   const { cartItems, totalAmount, clearCart, setIsCartOpen } = useCart();
@@ -62,6 +63,8 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
   // Payment State
   const [paymentMethod, setPaymentMethod] = useState('cod'); // 'cod' | 'bank' | 'koko' | 'helapay'
   const [paymentReceipt, setPaymentReceipt] = useState('');
+  const [deliveryMode, setDeliveryMode] = useState('matale_cod'); // 'matale_cod' | 'courier'
+  const [selectedCourierId, setSelectedCourierId] = useState('');
 
   // Store Settings (Dynamic Bank details, QR, WhatsApp, COD Area, Hotline)
   const [settings, setSettings] = useState({
@@ -76,12 +79,15 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     codAvailableArea: 'Cash on Delivery Available for Matale & Surrounding Area Only',
     kokoInstructions: 'Pay in 3 interest-free monthly installments with Koko. Instant payment link provided after placing order.',
     helaPayInstructions: 'Scan LankaQR / HelaPay with any Sri Lankan bank app (Commercial, Sampath, BOC, FriMi) and send transfer slip to WhatsApp.',
+    paymentOptions: { cod: true, bank: true, koko: true, helapay: true },
+    deliverySettings: { showDeliveryCharges: true, couriers: [] },
   });
 
   const [loading, setLoading] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState(null);
   const [error, setError] = useState('');
-  const [copiedBank, setCopiedBank] = useState(false);
+  const [copiedBankIdx, setCopiedBankIdx] = useState(null);
+  const [enlargedQr, setEnlargedQr] = useState(null);
 
   // Reset form fields cleanly whenever the checkout modal is closed/reopened
   useEffect(() => {
@@ -103,7 +109,18 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
       fetch(`${API_BASE_URL}/settings`)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
-          if (data) setSettings((prev) => ({ ...prev, ...data }));
+          if (data) {
+            setSettings((prev) => ({ ...prev, ...data }));
+            const payOpts = data.paymentOptions || { cod: true, bank: true, koko: true, helapay: true };
+            const firstEnabled = ['cod', 'bank', 'koko', 'helapay'].find((k) => payOpts[k] !== false) || 'bank';
+            setPaymentMethod((curr) => (payOpts[curr] === false ? firstEnabled : curr));
+            const activeCouriers = (data.deliverySettings?.couriers || []).filter(
+              (c) => c && c.enabled !== false && c.name
+            );
+            if (activeCouriers.length > 0) {
+              setSelectedCourierId((curr) => curr || activeCouriers[0].id);
+            }
+          }
         })
         .catch(() => {});
     }
@@ -138,10 +155,38 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     setStep(1);
   };
 
+  const activeCouriers = (settings.deliverySettings?.couriers || []).filter(
+    (c) => c && c.enabled !== false && c.name
+  );
+  const showDeliveryCharges = settings.deliverySettings?.showDeliveryCharges !== false;
+  const selectedCourier =
+    activeCouriers.find((c) => c.id === selectedCourierId) || activeCouriers[0] || null;
+  const activeDeliveryFee =
+    deliveryMode === 'courier' && selectedCourier && showDeliveryCharges
+      ? Math.max(0, Number(selectedCourier.charge) || 0)
+      : 0;
+  const finalPayableTotal = checkoutTotal + activeDeliveryFee;
+  const enabledPayOpts = {
+    cod: settings.paymentOptions?.cod !== false,
+    bank: settings.paymentOptions?.bank !== false,
+    koko: settings.paymentOptions?.koko !== false,
+    helapay: settings.paymentOptions?.helapay !== false,
+  };
+
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
     setError('');
     setLoading(true);
+
+    const deliveryNoteTag =
+      deliveryMode === 'courier' && selectedCourier
+        ? `[Delivery: ${selectedCourier.name}${
+            showDeliveryCharges && Number(selectedCourier.charge) > 0
+              ? ` — LKR ${Number(selectedCourier.charge).toLocaleString()}`
+              : ''
+          }]`
+        : '[Delivery: Matale Local / COD]';
+    const combinedNotes = [deliveryNoteTag, notes.trim()].filter(Boolean).join(' ');
 
     try {
       const payload = {
@@ -149,10 +194,10 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
         customerPhone: cleanPhone(customerPhone),
         customerEmail: customerEmail.trim().toLowerCase(),
         shippingAddress: shippingAddress.trim(),
-        notes,
+        notes: combinedNotes,
         paymentMethod,
         paymentReceipt,
-        totalAmount: checkoutTotal,
+        totalAmount: finalPayableTotal,
         items: checkoutItems.map((item) => ({
           productId: item.productId || (typeof item.id === 'string' && item.id.includes('__') ? item.id.split('__')[0] : item.id) || null,
           variantLabel: item.variantLabel || null,
@@ -186,11 +231,11 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     }
   };
 
-  const handleCopyAccount = () => {
-    const details = `Bank: ${settings.bankName}\nAccount Name: ${settings.accountName}\nAccount No: ${settings.accountNumber}\nBranch: ${settings.branchName}`;
+  const handleCopyAccount = (acc, idx) => {
+    const details = `Bank: ${acc.bankName}\nAccount Name: ${acc.accountName}\nAccount No: ${acc.accountNumber}\nBranch: ${acc.branchName}`;
     navigator.clipboard?.writeText(details);
-    setCopiedBank(true);
-    setTimeout(() => setCopiedBank(false), 2000);
+    setCopiedBankIdx(idx);
+    setTimeout(() => setCopiedBankIdx(null), 2000);
   };
 
   const handleDone = () => {
@@ -200,16 +245,26 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     setIsCartOpen(false);
   };
 
-  // LankaQR / Standard payment QR generator
-  const displayQrCode = settings.bankQrCodeUrl || 
-    `https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(
-      `TECHLA (PVT) LTD | Bank: ${settings.bankName} | Acc: ${settings.accountNumber} | Branch: ${settings.branchName} | Order Total: LKR ${checkoutTotal}`
-    )}`;
+  const bankAccounts =
+    Array.isArray(settings.bankAccounts) && settings.bankAccounts.length > 0
+      ? settings.bankAccounts
+      : settings.bankName || settings.accountNumber
+      ? [
+          {
+            id: 'bank-1',
+            bankName: settings.bankName || '',
+            branchName: settings.branchName || '',
+            accountName: settings.accountName || '',
+            accountNumber: settings.accountNumber || '',
+            qrImageUrl: settings.bankQrCodeUrl || '',
+          },
+        ]
+      : [];
 
-  const activeHotline = settings.paymentHotline || settings.hotlinePhone || '+94 77 123 4567';
+  const activeHotline = settings.paymentHotline || settings.hotlinePhone || '+94 75 640 4100';
   const hotlineNumbers = parsePhoneNumbers(activeHotline);
   const primaryHotline = hotlineNumbers[0] || activeHotline;
-  const cleanWhatsappNum = String(settings.whatsappNumber || '94771234567').replace(/[^0-9]/g, '');
+  const cleanWhatsappNum = String(settings.whatsappNumber || '94756404100').replace(/[^0-9]/g, '');
 
   const buildSlipWhatsAppUrl = () => {
     const itemsText = checkoutItems
@@ -376,8 +431,13 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                 <div className="text-right shrink-0">
                   <span className="text-[10px] text-slate-400 block uppercase font-tech">Total Payable</span>
                   <span className="font-tech text-techla-600 dark:text-cyan-400 font-extrabold text-sm sm:text-base">
-                    LKR {Number(checkoutTotal).toLocaleString()}
+                    LKR {Number(finalPayableTotal).toLocaleString()}
                   </span>
+                  {activeDeliveryFee > 0 && selectedCourier && (
+                    <span className="text-[9px] text-sky-600 dark:text-cyan-300 font-bold block">
+                      incl. {selectedCourier.name} (LKR {activeDeliveryFee.toLocaleString()})
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -521,9 +581,83 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
               </form>
             )}
 
-            {/* ===================== STEP 2: PAYMENT METHOD & BANK / QR DETAILS ===================== */}
+            {/* ===================== STEP 2: DELIVERY, PAYMENT METHOD & BANK / QR DETAILS ===================== */}
             {step === 2 && (
               <div className="space-y-4">
+                {/* Delivery Method Selector: Matale Area COD vs Island-Wide Courier */}
+                {activeCouriers.length > 0 && (
+                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-2.5">
+                    <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                      🚚 Select Delivery Option
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDeliveryMode('matale_cod')}
+                        className={`p-2.5 rounded-xl border text-left transition-all ${
+                          deliveryMode === 'matale_cod'
+                            ? 'border-emerald-500 bg-emerald-500/10 text-slate-900 dark:text-white'
+                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        <span className="font-extrabold text-[11px] block">📍 Matale Area</span>
+                        <span className="text-[10px] opacity-80 block">Local Delivery / COD</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeliveryMode('courier')}
+                        className={`p-2.5 rounded-xl border text-left transition-all ${
+                          deliveryMode === 'courier'
+                            ? 'border-sky-500 bg-sky-500/10 text-slate-900 dark:text-white'
+                            : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        <span className="font-extrabold text-[11px] block">📦 Island-Wide Courier</span>
+                        <span className="text-[10px] opacity-80 block">Outside Matale</span>
+                      </button>
+                    </div>
+
+                    {deliveryMode === 'courier' && (
+                      <div className="space-y-1.5 pt-1">
+                        <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 block">
+                          Select Delivery Company:
+                        </span>
+                        <div className="space-y-1.5">
+                          {activeCouriers.map((c) => {
+                            const isPicked = (selectedCourier?.id || '') === c.id;
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => setSelectedCourierId(c.id)}
+                                className={`w-full px-3 py-2 rounded-xl border text-left flex items-center justify-between gap-2 transition-all ${
+                                  isPicked
+                                    ? 'border-sky-500 bg-sky-500/15 text-slate-900 dark:text-white'
+                                    : 'border-slate-200 dark:border-white/10 bg-white dark:bg-[#071126] text-slate-700 dark:text-slate-300'
+                                }`}
+                              >
+                                <div>
+                                  <span className="font-extrabold text-xs block">{c.name}</span>
+                                  {c.eta && (
+                                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                                      Est: {c.eta}
+                                    </span>
+                                  )}
+                                </div>
+                                {showDeliveryCharges && (
+                                  <span className="font-tech font-black text-xs text-sky-600 dark:text-cyan-400 shrink-0">
+                                    {Number(c.charge) > 0 ? `+ LKR ${Number(c.charge).toLocaleString()}` : 'FREE'}
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <h4 className="font-heading font-black text-sm text-slate-900 dark:text-white flex items-center gap-2">
@@ -533,9 +667,10 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                     <span className="text-[10px] text-slate-400">Step 2 of 2</span>
                   </div>
 
-                  {/* Payment Options Grid */}
+                  {/* Payment Options Grid (Respects Admin Enable/Disable Toggles) */}
                   <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
                     {/* Option 1: Cash On Delivery (WITH MATALE AREA RESTRICTION BADGE) */}
+                    {enabledPayOpts.cod && (
                     <button
                       type="button"
                       onClick={() => setPaymentMethod('cod')}
@@ -561,8 +696,10 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                         📍 Matale Area Only
                       </span>
                     </button>
+                    )}
 
                     {/* Option 2: Bank Transfer & LankaQR */}
+                    {enabledPayOpts.bank && (
                     <button
                       type="button"
                       onClick={() => setPaymentMethod('bank')}
@@ -587,8 +724,10 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                         Direct Deposit / Slip
                       </span>
                     </button>
+                    )}
 
                     {/* Option 3: Koko Pay (Buy Now Pay Later) */}
+                    {enabledPayOpts.koko && (
                     <button
                       type="button"
                       onClick={() => setPaymentMethod('koko')}
@@ -615,8 +754,10 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                         3 Monthly Installments
                       </span>
                     </button>
+                    )}
 
-                    {/* Option 4: HelaPay / LankaQR */}
+                    {/* Option 4: Pay with QR (LankaQR / HelaPay) */}
+                    {enabledPayOpts.helapay && (
                     <button
                       type="button"
                       onClick={() => setPaymentMethod('helapay')}
@@ -627,8 +768,9 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                       }`}
                     >
                       <div className="flex items-center justify-between mb-1.5">
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-black uppercase bg-amber-500 text-slate-950 tracking-wider">
-                          HELA PAY
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-black uppercase bg-amber-500 text-slate-950 tracking-wider flex items-center gap-1">
+                          <i className="fa-solid fa-qrcode text-[9px]" />
+                          <span>PAY WITH QR</span>
                         </span>
                         <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
                           paymentMethod === 'helapay' ? 'border-amber-500 bg-amber-500' : 'border-slate-300'
@@ -637,12 +779,13 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                         </span>
                       </div>
                       <span className="font-bold text-xs text-slate-900 dark:text-white block">
-                        HelaPay / LankaQR
+                        Pay with QR (LankaQR)
                       </span>
                       <span className="text-[10px] text-slate-400 block">
-                        Any SL Banking App
+                        Scan via Any SL Bank App / HelaPay
                       </span>
                     </button>
+                    )}
                   </div>
                 </div>
 
@@ -664,59 +807,155 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                   </div>
                 )}
 
-                {/* 2. BANK TRANSFER & LANKAQR DETAILS */}
-                {(paymentMethod === 'bank' || paymentMethod === 'helapay') && (
+                {/* 2. BANK TRANSFER & PAY WITH QR (UNLIMITED ACCOUNTS + REAL UPLOADED QRs ONLY) */}
+                {(paymentMethod === 'bank' || paymentMethod === 'helapay') && (() => {
+                  const isValidQr = (url) =>
+                    typeof url === 'string' && (url.startsWith('data:image/') || /^https?:\/\//i.test(url));
+                  const qrOnlyAccounts = bankAccounts.filter((acc) => isValidQr(acc.qrImageUrl));
+                  const accountsToRender =
+                    paymentMethod === 'helapay' && qrOnlyAccounts.length > 0 ? qrOnlyAccounts : bankAccounts;
+
+                  return (
                   <div className="p-4 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs space-y-3">
                     <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-white/10">
                       <div className="flex items-center gap-2 font-black text-slate-900 dark:text-white">
-                        <i className="fa-solid fa-qrcode text-techla-500 text-sm" />
-                        <span>{paymentMethod === 'helapay' ? 'HelaPay / LankaQR Payment' : 'Official Bank Account & QR Code'}</span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={handleCopyAccount}
-                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10 text-[10px] font-bold text-techla-600 dark:text-cyan-400 hover:bg-slate-50 transition-all flex items-center gap-1 active:scale-95"
-                      >
-                        <i className="fa-solid fa-copy" />
-                        <span>{copiedBank ? 'Copied!' : 'Copy Bank Details'}</span>
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-                      {/* Bank Details Text */}
-                      <div className="sm:col-span-7 space-y-1.5 text-[11px]">
-                        <div>
-                          <span className="text-slate-400 text-[10px] block">BANK NAME:</span>
-                          <span className="font-extrabold text-slate-900 dark:text-white text-xs">{settings.bankName}</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 text-[10px] block">ACCOUNT NAME:</span>
-                          <span className="font-extrabold text-slate-900 dark:text-white">{settings.accountName}</span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 text-[10px] block">ACCOUNT NUMBER:</span>
-                          <span className="font-tech font-black text-sm text-techla-600 dark:text-cyan-400 tracking-wider">
-                            {settings.accountNumber}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-slate-400 text-[10px] block">BRANCH:</span>
-                          <span className="font-semibold text-slate-700 dark:text-slate-300">{settings.branchName}</span>
-                        </div>
-                      </div>
-
-                      {/* Auto-Generated Dynamic LankaQR Code for Techla */}
-                      <div className="sm:col-span-5 flex flex-col items-center justify-center p-2.5 rounded-xl bg-white dark:bg-white/10 border border-slate-200 dark:border-white/10">
-                        <img
-                          src={displayQrCode}
-                          alt="Techla Dynamic Payment QR Code"
-                          className="w-24 h-24 object-contain rounded-lg"
-                        />
-                        <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-300 mt-1">
-                          Scan with Bank App
+                        <i className={`fa-solid ${paymentMethod === 'helapay' ? 'fa-qrcode text-amber-500' : 'fa-building-columns text-techla-500'} text-sm`} />
+                        <span>
+                          {paymentMethod === 'helapay'
+                            ? 'Pay with QR (Scan with Any SL Banking App)'
+                            : bankAccounts.length > 1
+                            ? `Official Bank Accounts (${bankAccounts.length})`
+                            : 'Official Bank Account Details'}
                         </span>
                       </div>
                     </div>
+
+                    <div className="space-y-3">
+                      {accountsToRender.map((acc, idx) => {
+                        const hasRealQr = isValidQr(acc.qrImageUrl);
+                        const brand = getBankBrandMeta(acc.bankName);
+                        return (
+                        <div
+                          key={acc.id || idx}
+                          className="p-3 rounded-xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-white/10">
+                            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                              <span className="font-extrabold text-slate-900 dark:text-white text-xs flex items-center gap-2">
+                                {isValidQr(acc.bankLogoUrl) ? (
+                                  <img
+                                    src={acc.bankLogoUrl}
+                                    alt={acc.bankName || 'Bank'}
+                                    className="w-6 h-6 rounded-md object-contain bg-white border border-slate-200 p-0.5 shrink-0"
+                                  />
+                                ) : (
+                                  <span
+                                    className={`px-1.5 py-0.5 rounded-md text-[9px] font-black border shrink-0 ${brand.bg} ${brand.text} ${brand.border}`}
+                                  >
+                                    {brand.short}
+                                  </span>
+                                )}
+                                <span>{acc.bankName || 'Official Bank Account'}</span>
+                              </span>
+                              {hasRealQr && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/20 border border-amber-500/40 text-amber-800 dark:text-amber-300 text-[9px] font-black uppercase tracking-wider">
+                                  <i className="fa-solid fa-qrcode text-[9px]" />
+                                  <span>Pay with QR</span>
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyAccount(acc, idx)}
+                              className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/10 border border-slate-200 dark:border-white/10 text-[10px] font-bold text-techla-600 dark:text-cyan-400 hover:bg-slate-200 dark:hover:bg-white/20 transition-all flex items-center gap-1 active:scale-95 shrink-0"
+                              title="Copy bank account number & details"
+                            >
+                              <i className="fa-solid fa-copy" />
+                              <span>{copiedBankIdx === idx ? 'Copied!' : 'Copy No.'}</span>
+                            </button>
+                          </div>
+
+                          <div className={`grid grid-cols-1 ${hasRealQr ? 'sm:grid-cols-12' : ''} gap-3 items-center`}>
+                            {/* Bank Details Text */}
+                            <div className={`${hasRealQr ? 'sm:col-span-7' : ''} space-y-1 text-[11px]`}>
+                              {acc.accountName && (
+                                <div>
+                                  <span className="text-slate-400 text-[10px] block">ACCOUNT NAME:</span>
+                                  <span className="font-extrabold text-slate-900 dark:text-white">{acc.accountName}</span>
+                                </div>
+                              )}
+                              {acc.accountNumber && (
+                                <div>
+                                  <span className="text-slate-400 text-[10px] block">ACCOUNT NUMBER:</span>
+                                  <span className="font-tech font-black text-sm text-techla-600 dark:text-cyan-400 tracking-wider">
+                                    {acc.accountNumber}
+                                  </span>
+                                </div>
+                              )}
+                              {acc.branchName && (
+                                <div>
+                                  <span className="text-slate-400 text-[10px] block">BRANCH:</span>
+                                  <span className="font-semibold text-slate-700 dark:text-slate-300">{acc.branchName}</span>
+                                </div>
+                              )}
+                            </div>
+
+                            {/* Show ONLY Real Admin-Uploaded QR Image filling the box — Tap to Zoom */}
+                            {hasRealQr && (
+                              <div className="sm:col-span-5 flex items-center justify-center">
+                                <button
+                                  type="button"
+                                  onClick={() => setEnlargedQr({ bankName: acc.bankName, src: acc.qrImageUrl })}
+                                  className="w-full max-w-[180px] aspect-square rounded-2xl bg-white border border-slate-200 dark:border-white/15 p-1.5 shadow-sm hover:shadow-md hover:border-techla-400 transition-all cursor-zoom-in overflow-hidden flex items-center justify-center focus:outline-none"
+                                  title="Tap QR to zoom"
+                                >
+                                  <img
+                                    src={acc.qrImageUrl}
+                                    alt={`${acc.bankName || 'Bank'} Payment QR`}
+                                    className="w-full h-full object-contain rounded-xl"
+                                  />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Enlarged QR Lightbox Overlay */}
+                    {enlargedQr && (
+                      <div
+                        className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+                        onClick={() => setEnlargedQr(null)}
+                      >
+                        <div
+                          className="bg-white dark:bg-[#0b1429] p-5 rounded-3xl max-w-xs w-full text-center space-y-3 shadow-2xl border border-slate-200 dark:border-white/10"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-heading font-black text-sm text-slate-900 dark:text-white">
+                              {enlargedQr.bankName || 'Payment QR Code'}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setEnlargedQr(null)}
+                              className="w-7 h-7 rounded-full bg-slate-100 dark:bg-white/10 text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center justify-center"
+                            >
+                              <i className="fa-solid fa-xmark text-xs" />
+                            </button>
+                          </div>
+                          <img
+                            src={enlargedQr.src}
+                            alt="Enlarged Payment QR"
+                            className="w-full max-w-[260px] mx-auto rounded-2xl bg-white p-2 border border-slate-200 object-contain"
+                          />
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Scan with any Sri Lankan banking app (LankaQR)
+                          </p>
+                        </div>
+                      </div>
+                    )}
 
                     {/* MANDATORY WHATSAPP RECEIPT NOTICE + DIRECT OPEN WHATSAPP BUTTON */}
                     <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-800 dark:text-emerald-300 space-y-2">
@@ -752,7 +991,8 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                       />
                     </div>
                   </div>
-                )}
+                  );
+                })()}
 
                 {/* 3. KOKO BUY NOW PAY LATER */}
                 {paymentMethod === 'koko' && (
