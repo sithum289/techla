@@ -77,7 +77,7 @@ const FALLBACK_DIRECTORY = {
     {
       id: 'payments',
       title: 'Payment & Order Support',
-      subtitle: 'Bank transfers, Koko 3x installments, HelaPay / LankaQR & COD confirmations',
+      subtitle: 'Bank transfers, Koko 3x installments, LankaQR & COD confirmations',
       icon: 'fa-solid fa-credit-card',
       accent: 'amber',
       isWhatsApp: false,

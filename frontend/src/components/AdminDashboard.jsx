@@ -3392,11 +3392,11 @@ export default function AdminDashboard() {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-2">
-                          {bank.bankLogoUrl ? (
+                          {bank.bankLogoUrl || brand.defaultLogo ? (
                             <img
-                              src={bank.bankLogoUrl}
+                              src={bank.bankLogoUrl || brand.defaultLogo}
                               alt={bank.bankName || 'Bank'}
-                              className="w-6 h-6 rounded-md object-contain bg-white border border-slate-200 p-0.5"
+                              className="h-6 w-auto max-w-[54px] rounded-md object-contain bg-white border border-slate-200 p-0.5"
                             />
                           ) : (
                             <span
@@ -3817,7 +3817,7 @@ export default function AdminDashboard() {
 
                 <div className="p-3 rounded-2xl bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/10 space-y-2">
                   <span className="font-extrabold uppercase tracking-wider text-[11px] text-slate-800 dark:text-slate-200 block">
-                    Koko & HelaPay Payment Settings
+                    Koko &amp; LankaQR Payment Settings
                   </span>
 
                   <div>
@@ -3834,7 +3834,7 @@ export default function AdminDashboard() {
 
                   <div>
                     <label className="block text-[10px] font-bold text-slate-400 mb-1">
-                      HelaPay / LankaQR Instructions
+                      LankaQR Instructions (Display at checkout)
                     </label>
                     <input
                       type="text"

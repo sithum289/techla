@@ -78,7 +78,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     paymentHotline: '+94 75 640 4100',
     codAvailableArea: 'Cash on Delivery Available',
     kokoInstructions: 'Pay in 3 interest-free monthly installments with Koko. Instant payment link provided after placing order.',
-    helaPayInstructions: 'Scan LankaQR / HelaPay with any Sri Lankan bank app (Commercial, Sampath, BOC, FriMi) and send transfer slip to WhatsApp.',
+    helaPayInstructions: 'Scan LankaQR with any Sri Lankan bank app (Commercial, Sampath, BOC, HNB, FriMi) and send transfer slip to WhatsApp.',
     paymentOptions: { cod: true, bank: true, koko: true, helapay: true },
     deliverySettings: { showDeliveryCharges: true, couriers: [] },
   });
@@ -272,7 +272,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
       .join(', ');
     const methodLabel =
       paymentMethod === 'helapay'
-        ? 'HelaPay / LankaQR'
+        ? 'LankaQR'
         : paymentMethod === 'koko'
         ? 'Koko Pay (3x Installments)'
         : 'Bank Transfer / QR';
@@ -767,10 +767,11 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                       }`}
                     >
                       <div className="flex items-center justify-between mb-1.5">
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-black uppercase bg-amber-500 text-slate-950 tracking-wider flex items-center gap-1">
-                          <i className="fa-solid fa-qrcode text-[9px]" />
-                          <span>PAY WITH QR</span>
-                        </span>
+                        <img
+                          src="/logos/lankaqr.png"
+                          alt="LankaQR"
+                          className="h-6 w-auto rounded object-contain bg-[#1c1b52] px-1 py-0.5"
+                        />
                         <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
                           paymentMethod === 'helapay' ? 'border-amber-500 bg-amber-500' : 'border-slate-300'
                         }`}>
@@ -781,7 +782,7 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                         Pay with QR (LankaQR)
                       </span>
                       <span className="text-[10px] text-slate-400 block">
-                        Scan via Any SL Bank App / HelaPay
+                        Scan via Any SL Bank App
                       </span>
                     </button>
                     )}
@@ -830,7 +831,37 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                     </div>
 
                     <div className="space-y-3">
-                      {accountsToRender.map((acc, idx) => {
+                      {/* Dedicated Permanent Official LankaQR Card when "Pay with QR (LankaQR)" is selected */}
+                      {paymentMethod === 'helapay' && (
+                        <div className="p-4 rounded-2xl bg-white dark:bg-[#071126] border-2 border-amber-400/60 shadow-sm flex flex-col items-center text-center space-y-2.5">
+                          <div className="flex items-center gap-2">
+                            <span className="px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black text-[10px] uppercase tracking-wider flex items-center gap-1">
+                              <i className="fa-solid fa-qrcode text-[10px]" />
+                              <span>Official LankaQR</span>
+                            </span>
+                            <span className="font-heading font-black text-xs text-slate-900 dark:text-white">
+                              TECHLA (PVT) LTD
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setEnlargedQr({ bankName: 'Official TECHLA LankaQR', src: '/lanka-qr.jpg' })}
+                            className="w-full max-w-[220px] aspect-square rounded-2xl bg-white border border-slate-200 p-2 shadow-sm hover:shadow-md hover:border-amber-400 transition-all cursor-zoom-in overflow-hidden flex items-center justify-center focus:outline-none"
+                            title="Tap LankaQR to zoom"
+                          >
+                            <img
+                              src="/lanka-qr.jpg"
+                              alt="Official TECHLA LankaQR Code"
+                              className="w-full h-full object-contain rounded-xl"
+                            />
+                          </button>
+                          <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                            Scan with any Sri Lankan banking app (BOC, Commercial, Sampath, HNB, FriMi, Genie) • Tap QR to Zoom
+                          </p>
+                        </div>
+                      )}
+
+                      {paymentMethod === 'bank' && accountsToRender.map((acc, idx) => {
                         const hasRealQr = isValidQr(acc.qrImageUrl);
                         const brand = getBankBrandMeta(acc.bankName);
                         return (
@@ -841,11 +872,11 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-white/10">
                             <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                               <span className="font-extrabold text-slate-900 dark:text-white text-xs flex items-center gap-2">
-                                {isValidQr(acc.bankLogoUrl) ? (
+                                {isValidQr(acc.bankLogoUrl) || brand.defaultLogo ? (
                                   <img
-                                    src={acc.bankLogoUrl}
+                                    src={isValidQr(acc.bankLogoUrl) ? acc.bankLogoUrl : brand.defaultLogo}
                                     alt={acc.bankName || 'Bank'}
-                                    className="w-6 h-6 rounded-md object-contain bg-white border border-slate-200 p-0.5 shrink-0"
+                                    className="h-6 w-auto max-w-[54px] rounded-md object-contain bg-white border border-slate-200 p-0.5 shrink-0"
                                   />
                                 ) : (
                                   <span
@@ -1082,6 +1113,8 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                         ? 'Placing Order...'
                         : paymentMethod === 'cod'
                         ? 'Confirm Order (Cash on Delivery)'
+                        : paymentMethod === 'helapay'
+                        ? 'Confirm Order (LankaQR)'
                         : `Confirm Order (${paymentMethod.toUpperCase()})`}
                     </span>
                   </button>

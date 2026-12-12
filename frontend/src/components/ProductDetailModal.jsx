@@ -621,17 +621,18 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                           : []
                         ).map((acc, idx) => {
                           const brand = getBankBrandMeta(acc.bankName);
+                          const logoSrc = acc.bankLogoUrl || brand.defaultLogo;
                           return (
                             <div
                               key={acc.id || idx}
                               title={acc.bankName || 'Bank Transfer'}
-                              className="h-8 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center gap-1.5"
+                              className="h-9 px-2 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center overflow-hidden"
                             >
-                              {acc.bankLogoUrl ? (
+                              {logoSrc ? (
                                 <img
-                                  src={acc.bankLogoUrl}
+                                  src={logoSrc}
                                   alt={acc.bankName || 'Bank Logo'}
-                                  className="h-5 w-auto max-w-[76px] object-contain"
+                                  className="h-6 w-auto max-w-[76px] object-contain rounded"
                                 />
                               ) : (
                                 <span
@@ -648,7 +649,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                       {storeSettings.paymentOptions?.koko !== false && (
                         <div
                           title="Koko Pay (3x 0% Interest)"
-                          className="h-8 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center"
+                          className="h-9 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center"
                         >
                           <span className="font-heading font-black text-xs tracking-tight text-violet-700">
                             KOKO
@@ -656,16 +657,17 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                         </div>
                       )}
 
-                      {/* Pay with QR / LankaQR Logo Tile */}
+                      {/* Pay with QR / LankaQR Official Logo Tile */}
                       {storeSettings.paymentOptions?.helapay !== false && (
                         <div
-                          title="Pay with QR (LankaQR / HelaPay)"
-                          className="h-8 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center gap-1"
+                          title="Pay with QR (LankaQR)"
+                          className="h-9 px-1.5 rounded-lg bg-[#1c1b52] border border-indigo-900 shadow-xs flex items-center justify-center overflow-hidden"
                         >
-                          <i className="fa-solid fa-qrcode text-rose-600 text-xs" />
-                          <span className="font-heading font-black text-[11px] tracking-tight text-slate-900">
-                            Lanka<span className="text-rose-600">QR</span>
-                          </span>
+                          <img
+                            src="/logos/lankaqr.png"
+                            alt="LankaQR"
+                            className="h-7 w-auto object-contain"
+                          />
                         </div>
                       )}
 
@@ -673,7 +675,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                       {storeSettings.paymentOptions?.cod !== false && (
                         <div
                           title="Cash on Delivery Available"
-                          className="h-8 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center gap-1"
+                          className="h-9 px-2.5 rounded-lg bg-white border border-slate-200 dark:border-white/20 shadow-xs flex items-center justify-center gap-1"
                         >
                           <i className="fa-solid fa-money-bill-wave text-emerald-600 text-xs" />
                           <span className="font-heading font-black text-[10px] text-emerald-700 uppercase">
@@ -936,7 +938,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                       <i className="fa-solid fa-earth-asia text-techla-500 mt-0.5 w-4 text-center shrink-0" />
                       <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
                         <strong className="text-slate-900 dark:text-white block">Island-wide Courier Delivery</strong>
-                        Fast &amp; safe delivery within 1–3 working days across Sri Lanka (Bank Transfer / HelaPay / Koko).
+                        Fast &amp; safe delivery within 1–3 working days across Sri Lanka (Bank Transfer / LankaQR / Koko).
                       </div>
                     </div>
                     <div className="flex items-start gap-2.5">
@@ -1012,7 +1014,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                       <div className="p-3 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200/70 dark:border-white/10 flex items-center gap-2.5">
                         <i className="fa-solid fa-qrcode text-amber-500 text-sm w-5 text-center shrink-0" />
                         <div>
-                          <strong className="text-slate-900 dark:text-white block">HelaPay / LankaQR</strong>
+                          <strong className="text-slate-900 dark:text-white block">Pay with QR (LankaQR)</strong>
                           <span className="text-slate-500 dark:text-slate-400">Scan with any Sri Lankan Bank App</span>
                         </div>
                       </div>
@@ -1124,7 +1126,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                       </div>
                       <div className="min-w-0">
                         <span className="font-extrabold text-xs sm:text-sm text-slate-900 dark:text-white block">
-                          HelaPay / LankaQR
+                          Pay with QR (LankaQR)
                         </span>
                         <span className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 block">
                           Scan with Any SL Bank App
@@ -1186,7 +1188,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
                     </span>
                     <div className="text-slate-600 dark:text-slate-300 leading-relaxed">
                       <strong className="text-slate-900 dark:text-white block">Island-wide Courier Delivery</strong>
-                      Fast &amp; safe delivery within 1–3 working days across Sri Lanka (Bank Transfer / HelaPay / Koko).
+                      Fast &amp; safe delivery within 1–3 working days across Sri Lanka (Bank Transfer / LankaQR / Koko).
                     </div>
                   </div>
 

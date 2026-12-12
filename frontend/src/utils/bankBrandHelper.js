@@ -10,6 +10,7 @@ export function getBankBrandMeta(bankName = '') {
     return {
       short: 'BOC',
       label: 'Bank of Ceylon',
+      defaultLogo: '/logos/boc.jpg',
       bg: 'bg-[#facc15]',
       text: 'text-[#111827]',
       border: 'border-[#eab308]',
@@ -19,9 +20,20 @@ export function getBankBrandMeta(bankName = '') {
     return {
       short: 'HNB',
       label: 'Hatton National Bank',
+      defaultLogo: '/logos/hnb.png',
       bg: 'bg-[#003366]',
       text: 'text-[#fbbf24]',
       border: 'border-[#004c99]',
+    };
+  }
+  if (n.includes('lankaqr') || n.includes('lanka qr')) {
+    return {
+      short: 'LANKAQR',
+      label: 'LankaQR',
+      defaultLogo: '/logos/lankaqr.png',
+      bg: 'bg-[#1e1b4b]',
+      text: 'text-white',
+      border: 'border-[#312e81]',
     };
   }
   if (n.includes('commercial') || /\bcombank\b/.test(n)) {
