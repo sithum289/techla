@@ -31,7 +31,7 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
   const [openMobileSection, setOpenMobileSection] = useState(null);
   const toggleMobileSection = (key) =>
     setOpenMobileSection((prev) => (prev === key ? null : key));
-  const [whatsappNum, setWhatsappNum] = useState('94771234567');
+  const [whatsappNum, setWhatsappNum] = useState('94756404100');
   const [storeSettings, setStoreSettings] = useState({
     hotlinePhone: '+94 75 640 4100',
     showroomAddress: 'No. 13/6, Nugapitiya, Matale',

@@ -68,14 +68,14 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
 
   // Store Settings (Dynamic Bank details, QR, WhatsApp, COD Area, Hotline)
   const [settings, setSettings] = useState({
-    bankName: 'Commercial Bank of Ceylon',
+    bankName: 'Bank Of Ceylon',
     accountName: 'TECHLA (PVT) LTD',
-    accountNumber: '100012345678',
-    branchName: 'Kollupitiya Branch',
+    accountNumber: '',
+    branchName: '',
     bankQrCodeUrl: '',
-    whatsappNumber: '94771234567',
-    hotlinePhone: '+94 77 123 4567',
-    paymentHotline: '+94 77 123 4567',
+    whatsappNumber: '94756404100',
+    hotlinePhone: '+94 75 640 4100',
+    paymentHotline: '+94 75 640 4100',
     codAvailableArea: 'Cash on Delivery Available for Matale & Surrounding Area Only',
     kokoInstructions: 'Pay in 3 interest-free monthly installments with Koko. Instant payment link provided after placing order.',
     helaPayInstructions: 'Scan LankaQR / HelaPay with any Sri Lankan bank app (Commercial, Sampath, BOC, FriMi) and send transfer slip to WhatsApp.',

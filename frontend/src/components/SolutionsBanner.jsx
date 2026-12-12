@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { fetchSettingsCached } from '../utils/storeCache';
 
 const DIGITAL_SERVICES = [
   {
@@ -47,10 +48,22 @@ const DIGITAL_SERVICES = [
 
 export default function SolutionsBanner() {
   const [selectedService, setSelectedService] = useState(null);
+  const [whatsappNum, setWhatsappNum] = useState('94756404100');
+
+  useEffect(() => {
+    fetchSettingsCached()
+      .then((data) => {
+        if (data?.whatsappNumber) {
+          const digits = String(data.whatsappNumber).replace(/[^0-9]/g, '');
+          if (digits) setWhatsappNum(digits.startsWith('0') ? `94${digits.slice(1)}` : digits);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const requestServiceQuote = (serviceTitle) => {
-    const msg = `Hello TECHLA! 🚀%0AI would like to get a quotation and details for:* ${encodeURIComponent(serviceTitle)} * for my business.`;
-    window.open(`https://wa.me/94771234567?text=${msg}`, '_blank');
+    const msg = `Hello TECHLA! 🚀%0AI would like to get a quotation and details for: *${encodeURIComponent(serviceTitle)}* for my business.`;
+    window.open(`https://wa.me/${whatsappNum}?text=${msg}`, '_blank');
   };
 
   return (

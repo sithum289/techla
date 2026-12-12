@@ -7,7 +7,7 @@ export default function CustomSourcingSection() {
   const [targetBudget, setTargetBudget] = useState('');
   const [contactNumber, setContactNumber] = useState('');
   const [formError, setFormError] = useState('');
-  const [whatsappNumber, setWhatsappNumber] = useState('94771234567');
+  const [whatsappNumber, setWhatsappNumber] = useState('94756404100');
 
   useEffect(() => {
     fetchSettingsCached()

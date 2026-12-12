@@ -6,7 +6,7 @@ import { parsePhoneNumbers, toTelHref } from '../utils/phoneHelpers';
 
 export default function Footer() {
   const navigate = useNavigate();
-  const [whatsappNum, setWhatsappNum] = useState('94771234567');
+  const [whatsappNum, setWhatsappNum] = useState('94756404100');
   const [hotlinePhone, setHotlinePhone] = useState('+94 75 640 4100');
   const [storeEmail, setStoreEmail] = useState('support@techla.lk');
 

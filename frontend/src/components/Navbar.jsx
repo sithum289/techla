@@ -22,8 +22,8 @@ export default function Navbar({ onSearchChange, searchQuery, onSelectCategory }
   const [activeSenseCategory, setActiveSenseCategory] = useState(SENSE_CATEGORIES[0]?.id || 'laptops-accessories');
   const [expandedMobileCategory, setExpandedMobileCategory] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [hotline, setHotline] = useState('+94 77 123 4567');
-  const [whatsappNum, setWhatsappNum] = useState('94771234567');
+  const [hotline, setHotline] = useState('+94 75 640 4100');
+  const [whatsappNum, setWhatsappNum] = useState('94756404100');
   const { theme, toggleTheme } = useTheme();
   const { totalCount, setIsCartOpen } = useCart();
   const { user, logout, isAdmin, setIsAuthModalOpen } = useAuth();

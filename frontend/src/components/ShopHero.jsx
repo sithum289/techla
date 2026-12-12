@@ -48,7 +48,7 @@ export default function ShopHero() {
       ? initialBannerData
       : FALLBACK_DEMO_BANNERS
   );
-  const [whatsappNum, setWhatsappNum] = useState('94771234567');
+  const [whatsappNum, setWhatsappNum] = useState('94756404100');
   const [currentSlide, setCurrentSlide] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const touchStartX = useRef(null);
