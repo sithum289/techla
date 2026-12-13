@@ -825,6 +825,14 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                               className="w-full h-full object-contain rounded-xl"
                             />
                           </button>
+                          <a
+                            href="/lanka-qr.jpg"
+                            download="TECHLA-LankaQR.jpg"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-800 dark:text-amber-300 font-extrabold text-[11px] transition-all active:scale-95"
+                          >
+                            <i className="fa-solid fa-download text-[10px]" />
+                            <span>Download QR</span>
+                          </a>
                           <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                             Scan with any Sri Lankan banking app (BOC, Commercial, Sampath, HNB, FriMi, Genie) • Tap QR to Zoom
                           </p>
@@ -950,6 +958,14 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                             alt="Enlarged Payment QR"
                             className="w-full max-w-[260px] mx-auto rounded-2xl bg-white p-2 border border-slate-200 object-contain"
                           />
+                          <a
+                            href={enlargedQr.src}
+                            download={`${(enlargedQr.bankName || 'TECHLA-QR').replace(/\s+/g, '-')}.jpg`}
+                            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-techla-600 hover:bg-techla-500 text-white font-extrabold text-xs shadow-sm transition-all active:scale-95"
+                          >
+                            <i className="fa-solid fa-download text-[11px]" />
+                            <span>Download QR</span>
+                          </a>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
                             Scan with any Sri Lankan banking app (LankaQR)
                           </p>
