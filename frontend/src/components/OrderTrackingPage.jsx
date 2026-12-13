@@ -55,7 +55,7 @@ export default function OrderTrackingPage() {
   // Guest Order Lookup State
   const [orderIdInput, setOrderIdInput] = useState(searchParams.get('orderId') || '');
   const [phoneInput, setPhoneInput] = useState(searchParams.get('phone') || '');
-  const [trackedOrder, setTrackedOrder] = useState(null);
+  const [trackedOrders, setTrackedOrders] = useState([]);
   const [trackLoading, setTrackLoading] = useState(false);
   const [trackError, setTrackError] = useState('');
   const [recentDeviceOrders, setRecentDeviceOrders] = useState(() => getRecentOrders());
@@ -101,7 +101,7 @@ export default function OrderTrackingPage() {
   const runTrackLookup = useCallback(async (oid, ph) => {
     const cleanOid = String(oid || '').trim();
     const cleanPh = String(ph || '').trim();
-    if (!cleanOid || !cleanPh) return;
+    if (!cleanOid && !cleanPh) return;
 
     setTrackLoading(true);
     setTrackError('');
@@ -113,20 +113,23 @@ export default function OrderTrackingPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setTrackedOrder(null);
-        setTrackError(data.error || 'Order not found. Please check your Order ID and Phone Number.');
+        setTrackedOrders([]);
+        setTrackError(data.error || 'Order not found. Please check your Order ID or Phone Number.');
       } else {
-        setTrackedOrder(data);
-        saveRecentOrder(data);
-        setRecentDeviceOrders(getRecentOrders());
-        // Auto-open the 1-5 Star Rating & Feedback form for the first unreviewed product on a DELIVERED order
-        if (data.status === 'DELIVERED' && Array.isArray(data.items)) {
-          const reviewedIds = new Set((data.reviews || []).map((r) => r.productId));
-          const firstUnreviewed = data.items.find((i) => i.productId && !reviewedIds.has(i.productId));
-          if (firstUnreviewed) {
-            setOpenReviewKey(`${data.id}_${firstUnreviewed.productId}`);
-            setReviewRating(5);
-            setReviewName(data.customerName || '');
+        const list = Array.isArray(data.orders) && data.orders.length > 0 ? data.orders : [data];
+        setTrackedOrders(list);
+        if (list[0]) {
+          saveRecentOrder(list[0]);
+          setRecentDeviceOrders(getRecentOrders());
+          // Auto-open the 1-5 Star Rating & Feedback form for the first unreviewed product on a DELIVERED order
+          if (list[0].status === 'DELIVERED' && Array.isArray(list[0].items)) {
+            const reviewedIds = new Set((list[0].reviews || []).map((r) => r.productId));
+            const firstUnreviewed = list[0].items.find((i) => i.productId && !reviewedIds.has(i.productId));
+            if (firstUnreviewed) {
+              setOpenReviewKey(`${list[0].id}_${firstUnreviewed.productId}`);
+              setReviewRating(5);
+              setReviewName(list[0].customerName || '');
+            }
           }
         }
       }
@@ -137,21 +140,21 @@ export default function OrderTrackingPage() {
     }
   }, []);
 
-  // Auto-lookup if customer tapped a WhatsApp link with ?orderId=...&phone=...
+  // Auto-lookup if customer arrived with ?orderId=... or ?phone=...
   useEffect(() => {
-    const qOrderId = searchParams.get('orderId');
-    const qPhone = searchParams.get('phone');
-    if (qOrderId && qPhone) {
-      setOrderIdInput(qOrderId);
-      setPhoneInput(qPhone);
+    const qOrderId = searchParams.get('orderId') || '';
+    const qPhone = searchParams.get('phone') || '';
+    if (qOrderId || qPhone) {
+      if (qOrderId) setOrderIdInput(qOrderId);
+      if (qPhone) setPhoneInput(qPhone);
       runTrackLookup(qOrderId, qPhone);
     }
   }, [searchParams, runTrackLookup]);
 
   const handleTrackSubmit = (e) => {
     e.preventDefault();
-    if (!orderIdInput.trim() || !phoneInput.trim()) {
-      setTrackError('Please enter both your Order ID and Phone Number.');
+    if (!orderIdInput.trim() && !phoneInput.trim()) {
+      setTrackError('Please enter either your Order ID or Phone Number.');
       return;
     }
     runTrackLookup(orderIdInput, phoneInput);
@@ -552,36 +555,39 @@ export default function OrderTrackingPage() {
         onSubmit={handleTrackSubmit}
         className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-4"
       >
-        <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-techla-600 dark:text-cyan-400">
-          <i className="fa-solid fa-magnifying-glass-location text-sm" />
-          <span>Track Any Order (Guest or Registered)</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-techla-600 dark:text-cyan-400">
+            <i className="fa-solid fa-magnifying-glass-location text-sm" />
+            <span>Track Any Order (Guest or Registered)</span>
+          </div>
+          <span className="text-[11px] font-semibold text-slate-400">
+            Enter either Order ID <strong>OR</strong> Phone Number
+          </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-5">
             <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-              Order ID (e.g. #A1B2C3D4) *
+              Order ID (e.g. #7A71A163)
             </label>
             <input
               type="text"
-              required
               value={orderIdInput}
               onChange={(e) => setOrderIdInput(e.target.value)}
-              placeholder="Enter 8-character Order ID"
+              placeholder="Enter Order ID (Optional if Phone entered)"
               className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs font-mono font-bold text-slate-900 dark:text-white focus:outline-none focus:border-techla-500"
             />
           </div>
 
           <div className="sm:col-span-4">
             <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-              Phone Number Used *
+              Phone Number Used
             </label>
             <input
               type="tel"
-              required
               value={phoneInput}
               onChange={(e) => setPhoneInput(e.target.value)}
-              placeholder="e.g. 0771234567"
+              placeholder="e.g. 0771234567 (Optional if ID entered)"
               className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-techla-500"
             />
           </div>
@@ -665,14 +671,16 @@ export default function OrderTrackingPage() {
         </div>
       )}
 
-      {/* Tracked Order Result */}
-      {trackedOrder && (
-        <div className="space-y-3 animate-in fade-in duration-200">
+      {/* Tracked Order Result(s) */}
+      {trackedOrders.length > 0 && (
+        <div className="space-y-4 animate-in fade-in duration-200">
           <h2 className="text-sm font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-2">
             <i className="fa-solid fa-location-dot text-emerald-500" />
-            <span>Tracked Order Result</span>
+            <span>
+              Tracked Order{trackedOrders.length > 1 ? ` Results (${trackedOrders.length})` : ' Result'}
+            </span>
           </h2>
-          {renderOrderCard(trackedOrder)}
+          {trackedOrders.map((ord) => renderOrderCard(ord))}
         </div>
       )}
 

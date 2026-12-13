@@ -253,86 +253,111 @@ exports.getMyOrders = async (req, res) => {
 };
 
 /**
- * Public (Guest or Logged-in): Track Order by Order ID (or 8-char code) + Phone Number
+ * Public (Guest or Logged-in): Track Order by Order ID OR Phone Number (or both!)
  */
 exports.trackOrder = async (req, res) => {
   try {
-    const { orderId, phone } = req.body;
+    const { orderId, phone } = req.body || {};
     const cleanOrderId = String(orderId || '').trim().replace(/^#/, '');
     const providedLast9 = normalizePhoneLast9(phone);
 
-    if (cleanOrderId.length < 6) {
-      return res.status(400).json({ error: 'Please enter a valid Order ID (e.g. first 8 characters from your receipt).' });
-    }
-    if (providedLast9.length < 9) {
-      return res.status(400).json({ error: 'Please enter the phone number used when placing the order.' });
-    }
+    const hasOrderId = cleanOrderId.length >= 6;
+    const hasPhone = providedLast9.length >= 9;
 
-    let candidates = [];
-    if (cleanOrderId.length >= 32) {
-      const single = await prisma.order.findUnique({
-        where: { id: cleanOrderId },
-        include: {
-          items: {
-            include: {
-              product: {
-                select: { id: true, title: true, image: true, category: true },
-              },
-            },
-          },
-        },
-      });
-      if (single) candidates = [single];
-    } else {
-      candidates = await prisma.order.findMany({
-        where: { id: { startsWith: cleanOrderId.toLowerCase() } },
-        include: {
-          items: {
-            include: {
-              product: {
-                select: { id: true, title: true, image: true, category: true },
-              },
-            },
-          },
-        },
-        take: 10,
+    if (!hasOrderId && !hasPhone) {
+      return res.status(400).json({
+        error: 'Please enter either your Order ID (e.g. #7A71A163) or Phone Number (e.g. 0771234567).',
       });
     }
 
-    const matched = candidates.find(
-      (o) => normalizePhoneLast9(o.customerPhone) === providedLast9
-    );
+    const itemInclude = {
+      items: {
+        include: {
+          product: {
+            select: { id: true, title: true, image: true, category: true },
+          },
+        },
+      },
+    };
 
-    if (!matched) {
+    let matchedOrders = [];
+
+    if (hasOrderId) {
+      let candidates = [];
+      if (cleanOrderId.length >= 32) {
+        const single = await prisma.order.findUnique({
+          where: { id: cleanOrderId },
+          include: itemInclude,
+        });
+        if (single) candidates = [single];
+      } else {
+        candidates = await prisma.order.findMany({
+          where: { id: { startsWith: cleanOrderId.toLowerCase() } },
+          include: itemInclude,
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+        });
+      }
+
+      matchedOrders = hasPhone
+        ? candidates.filter((o) => normalizePhoneLast9(o.customerPhone) === providedLast9)
+        : candidates;
+    } else if (hasPhone) {
+      // Lookup recent orders matching the phone's last 9 digits
+      const recent = await prisma.order.findMany({
+        include: itemInclude,
+        orderBy: { createdAt: 'desc' },
+        take: 150,
+      });
+      matchedOrders = recent
+        .filter((o) => normalizePhoneLast9(o.customerPhone) === providedLast9)
+        .slice(0, 10);
+    }
+
+    if (matchedOrders.length === 0) {
       return res.status(404).json({
-        error: 'No order found matching that Order ID and Phone Number. Please double-check both.',
+        error: hasOrderId && hasPhone
+          ? 'No order found matching that Order ID and Phone Number. Please double-check.'
+          : hasOrderId
+          ? 'No order found matching that Order ID. Please double-check the code.'
+          : 'No orders found for that Phone Number. Please check the number used at checkout.',
       });
     }
 
     const allReviews = await loadAllReviews();
-    const orderReviews = allReviews
-      .filter((r) => r && r.orderId === matched.id)
-      .map((r) => ({
-        id: r.id,
-        productId: r.productId,
-        rating: r.rating,
-        comment: r.comment,
-        status: r.status,
-        createdAt: r.createdAt,
-      }));
+    const formatOrder = (ord) => {
+      const orderReviews = allReviews
+        .filter((r) => r && r.orderId === ord.id)
+        .map((r) => ({
+          id: r.id,
+          productId: r.productId,
+          rating: r.rating,
+          comment: r.comment,
+          status: r.status,
+          createdAt: r.createdAt,
+        }));
+      return {
+        id: ord.id,
+        status: ord.status,
+        customerName: ord.customerName,
+        customerPhone: ord.customerPhone,
+        paymentMethod: ord.paymentMethod,
+        paymentStatus: ord.paymentStatus,
+        totalAmount: ord.totalAmount,
+        notes: ord.notes || '',
+        createdAt: ord.createdAt,
+        updatedAt: ord.updatedAt,
+        items: ord.items,
+        reviews: orderReviews,
+      };
+    };
+
+    const formattedList = matchedOrders.map(formatOrder);
+    const primary = formattedList[0];
 
     res.json({
-      id: matched.id,
-      status: matched.status,
-      customerName: matched.customerName,
-      customerPhone: matched.customerPhone,
-      paymentMethod: matched.paymentMethod,
-      paymentStatus: matched.paymentStatus,
-      totalAmount: matched.totalAmount,
-      createdAt: matched.createdAt,
-      updatedAt: matched.updatedAt,
-      items: matched.items,
-      reviews: orderReviews,
+      ...primary,
+      orders: formattedList,
     });
   } catch (error) {
     console.error('Track order error:', error);

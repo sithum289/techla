@@ -1472,6 +1472,11 @@ export default function ProductDetailModal({ product: initialProduct, initialVar
       {/* Direct Buy Now Checkout Modal (Bypasses Cart Drawer) */}
       <GuestCheckoutModal
         isOpen={isDirectCheckoutOpen}
+        onNavigateAway={() => {
+          pushedHistoryRef.current = false;
+          setIsDirectCheckoutOpen(false);
+          onClose();
+        }}
         directItem={{
           id: product.id,
           productId: product.id,

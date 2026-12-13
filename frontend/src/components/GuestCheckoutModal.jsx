@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { API_BASE_URL } from '../constants/api';
@@ -15,7 +15,8 @@ import { saveRecentOrder } from '../utils/recentOrders';
 import { parsePhoneNumbers, toTelHref } from '../utils/phoneHelpers';
 import { getBankBrandMeta } from '../utils/bankBrandHelper';
 
-export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
+export default function GuestCheckoutModal({ isOpen, onClose, directItem, onNavigateAway = null }) {
+  const navigate = useNavigate();
   const { cartItems, totalAmount, clearCart, setIsCartOpen } = useCart();
   const { user, token } = useAuth();
 
@@ -243,6 +244,22 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
     setIsCartOpen(false);
   };
 
+  const handleGoToTrackOrder = () => {
+    const targetUrl = orderSuccess
+      ? `/track-order?orderId=${orderSuccess.id.slice(0, 8).toUpperCase()}&phone=${encodeURIComponent(
+          orderSuccess.customerPhone || ''
+        )}`
+      : '/track-order';
+    setOrderSuccess(null);
+    setStep(1);
+    onClose();
+    setIsCartOpen(false);
+    if (typeof onNavigateAway === 'function') {
+      onNavigateAway();
+    }
+    navigate(targetUrl);
+  };
+
   const bankAccounts =
     Array.isArray(settings.bankAccounts) && settings.bankAccounts.length > 0
       ? settings.bankAccounts
@@ -370,14 +387,14 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                 <i className="fa-brands fa-whatsapp text-base" />
                 <span>WhatsApp Receipt / Slip</span>
               </a>
-              <Link
-                to={`/track-order?orderId=${orderSuccess.id.slice(0, 8).toUpperCase()}&phone=${encodeURIComponent(orderSuccess.customerPhone || '')}`}
-                onClick={handleDone}
+              <button
+                type="button"
+                onClick={handleGoToTrackOrder}
                 className="flex-1 py-3 rounded-xl bg-techla-600 hover:bg-techla-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all"
               >
                 <i className="fa-solid fa-truck-fast text-xs" />
                 <span>Track Order Status</span>
-              </Link>
+              </button>
             </div>
             <button
               onClick={handleDone}
