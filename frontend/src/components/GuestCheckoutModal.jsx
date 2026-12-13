@@ -908,9 +908,9 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                               )}
                             </div>
 
-                            {/* Show ONLY Real Admin-Uploaded QR Image filling the box — Tap to Zoom */}
+                            {/* Show ONLY Real Admin-Uploaded QR Image filling the box — Tap to Zoom + Compact Download */}
                             {hasRealQr && (
-                              <div className="sm:col-span-5 flex items-center justify-center">
+                              <div className="sm:col-span-5 flex flex-col items-center justify-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => setEnlargedQr({ bankName: acc.bankName, src: acc.qrImageUrl })}
@@ -923,6 +923,14 @@ export default function GuestCheckoutModal({ isOpen, onClose, directItem }) {
                                     className="w-full h-full object-contain rounded-xl"
                                   />
                                 </button>
+                                <a
+                                  href={acc.qrImageUrl}
+                                  download={`${(acc.bankName || 'TECHLA-Bank').replace(/\s+/g, '-')}-QR.webp`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/10 hover:bg-techla-500/15 border border-slate-200 dark:border-white/15 text-techla-700 dark:text-cyan-400 font-extrabold text-[10px] transition-all active:scale-95"
+                                >
+                                  <i className="fa-solid fa-download text-[9px]" />
+                                  <span>Download QR</span>
+                                </a>
                               </div>
                             )}
                           </div>
