@@ -1,5 +1,15 @@
 const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const prisma = require('../db');
+
+const TEMP_POSTER_DIR = path.join(os.tmpdir(), 'techla-marketing-posters');
+try {
+  fs.mkdirSync(TEMP_POSTER_DIR, { recursive: true });
+} catch {
+  // fallback to RAM-only if tmpdir unavailable
+}
 
 let nodemailer = null;
 try {
@@ -33,7 +43,7 @@ const parseImageDataUrl = (dataUrl) => {
 
 const storeTempPoster = (buffer, mimeType) => {
   const now = Date.now();
-  // Clean expired entries
+  // Clean expired entries in RAM
   for (const [k, v] of tempPosterStore.entries()) {
     if (v.expiresAt <= now) tempPosterStore.delete(k);
   }
@@ -42,25 +52,54 @@ const storeTempPoster = (buffer, mimeType) => {
     if (oldestKey) tempPosterStore.delete(oldestKey);
     else break;
   }
+  const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
   const token = crypto.randomBytes(18).toString('hex');
   tempPosterStore.set(token, {
     buffer,
     mimeType,
-    expiresAt: now + 10 * 60 * 1000,
+    expiresAt: now + 15 * 60 * 1000,
   });
+  // Also persist to tmpdir so multi-worker cPanel Passenger processes can serve it reliably
+  try {
+    fs.writeFileSync(path.join(TEMP_POSTER_DIR, `${token}.${ext}`), buffer);
+  } catch {
+    // ignore disk cache errors
+  }
   return token;
 };
 
 exports.serveTempPoster = (req, res) => {
   const token = String(req.params.token || '').replace(/[^a-f0-9]/gi, '');
   const entry = tempPosterStore.get(token);
-  if (!entry || entry.expiresAt <= Date.now()) {
-    if (entry) tempPosterStore.delete(token);
-    return res.status(404).send('Poster expired');
+  if (entry && entry.expiresAt > Date.now()) {
+    res.setHeader('Content-Type', entry.mimeType);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.send(entry.buffer);
   }
-  res.setHeader('Content-Type', entry.mimeType);
-  res.setHeader('Cache-Control', 'public, max-age=300');
-  return res.send(entry.buffer);
+  if (entry) tempPosterStore.delete(token);
+
+  // Fallback to disk cache (handles multi-worker cPanel Passenger requests)
+  for (const [ext, mime] of [
+    ['jpg', 'image/jpeg'],
+    ['png', 'image/png'],
+    ['webp', 'image/webp'],
+  ]) {
+    const filePath = path.join(TEMP_POSTER_DIR, `${token}.${ext}`);
+    try {
+      if (fs.existsSync(filePath)) {
+        const stat = fs.statSync(filePath);
+        if (Date.now() - stat.mtimeMs <= 15 * 60 * 1000) {
+          res.setHeader('Content-Type', mime);
+          res.setHeader('Cache-Control', 'public, max-age=300');
+          return res.send(fs.readFileSync(filePath));
+        }
+        fs.unlinkSync(filePath);
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return res.status(404).send('Poster expired');
 };
 
 const DEFAULT_CONFIG = {
@@ -1234,14 +1273,21 @@ exports.publishApprovedPost = async (req, res) => {
 
     const publicImageUrl = resolvePublicImageUrl(post.productImage);
     const parsedPoster = posterDataUrl ? parseImageDataUrl(posterDataUrl) : null;
+    const parsedProductDataUrl = !publicImageUrl ? parseImageDataUrl(post.productImage) : null;
 
-    // For Instagram & Webhooks, expose a short-lived HTTPS poster URL if running on public host
+    // For Instagram & Make.com/n8n Webhooks, ALWAYS expose a real public HTTPS image URL
     let igImageUrl = publicImageUrl;
-    const hostHeader = String(req.get('host') || '');
-    const isPublicHost = hostHeader && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(hostHeader);
-    if (parsedPoster && isPublicHost) {
-      const tempToken = storeTempPoster(parsedPoster.buffer, parsedPoster.mimeType);
-      igImageUrl = `https://${hostHeader}/api/marketing/poster-temp/${tempToken}`;
+    const rawHost = String(req.get('x-forwarded-host') || req.get('host') || '').split(',')[0].trim();
+    const isLocalHost = !rawHost || /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(rawHost);
+    const publicHost = isLocalHost
+      ? String(process.env.PUBLIC_BACKEND_HOST || 'techlabackend.techla.lk').replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+      : rawHost;
+    const isPublicHost = Boolean(publicHost);
+
+    const imageForTempHost = parsedPoster || parsedProductDataUrl;
+    if (imageForTempHost && isPublicHost) {
+      const tempToken = storeTempPoster(imageForTempHost.buffer, imageForTempHost.mimeType);
+      igImageUrl = `https://${publicHost}/api/marketing/poster-temp/${tempToken}`;
     }
 
     const results = {};
