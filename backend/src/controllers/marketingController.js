@@ -1,8 +1,21 @@
 const crypto = require('crypto');
 const prisma = require('../db');
 
+let nodemailer = null;
+try {
+  nodemailer = require('nodemailer');
+} catch {
+  // nodemailer optional fallback
+}
+
 const QUEUE_SLUG = 'system-marketing-queue';
 const CONFIG_SLUG = 'system-marketing-config';
+const TWO_FA_CONFIG_SLUG = 'system-admin-2fa-config';
+
+// STRICT OWNER-ONLY EMAIL for viewing full unmasked Marketing API credentials
+const MARKETING_SECRETS_OWNER_EMAIL = 'sithumgimhan746@gmail.com';
+const marketingRevealChallenges = new Map();
+let lastRevealOtpSentAt = 0;
 
 // Ephemeral RAM store (10-min TTL) for serving branded posters over HTTPS to Instagram Graph API
 const tempPosterStore = new Map();
@@ -594,6 +607,179 @@ exports.updateMarketingConfig = async (req, res) => {
   } catch (err) {
     console.error('updateMarketingConfig error:', err);
     res.status(500).json({ error: 'Failed to save marketing configuration' });
+  }
+};
+
+/**
+ * High-Security 2FA Step 1: Request 6-digit OTP to reveal full unmasked Marketing API credentials.
+ * STRICTLY delivers ONLY to MARKETING_SECRETS_OWNER_EMAIL (sithumgimhan746@gmail.com).
+ */
+exports.requestMarketingSecretsReveal = async (req, res) => {
+  try {
+    if (!nodemailer) {
+      return res.status(503).json({ error: 'Email service (nodemailer) is not available on the server.' });
+    }
+
+    const now = Date.now();
+    if (now - lastRevealOtpSentAt < 15 * 1000) {
+      const waitSec = Math.ceil((15 * 1000 - (now - lastRevealOtpSentAt)) / 1000);
+      return res.status(429).json({
+        error: `Please wait ${waitSec}s before requesting another verification code.`,
+      });
+    }
+
+    // Load SMTP settings from Admin 2FA config
+    const twoFaRec = await prisma.category.findUnique({ where: { slug: TWO_FA_CONFIG_SLUG } });
+    const twoFaCfg =
+      twoFaRec && twoFaRec.columns && typeof twoFaRec.columns === 'object' && !Array.isArray(twoFaRec.columns)
+        ? twoFaRec.columns
+        : {};
+
+    if (!twoFaCfg.smtpHost || !twoFaCfg.smtpUser || !twoFaCfg.smtpPass) {
+      return res.status(400).json({
+        error: 'SMTP email is not configured yet. Please configure Gmail SMTP in 2FA Security first.',
+      });
+    }
+
+    // Clean expired challenges
+    for (const [k, v] of marketingRevealChallenges.entries()) {
+      if (v.expiresAt <= now) marketingRevealChallenges.delete(k);
+    }
+
+    const otpCode = String(crypto.randomInt(100000, 1000000));
+    const codeHash = crypto.createHash('sha256').update(otpCode).digest('hex');
+    const challengeId = crypto.randomBytes(16).toString('hex');
+    const expiryMinutes = 5;
+
+    const transporter = nodemailer.createTransport({
+      host: twoFaCfg.smtpHost,
+      port: Number(twoFaCfg.smtpPort) || 465,
+      secure: Boolean(twoFaCfg.smtpSecure ?? Number(twoFaCfg.smtpPort) === 465),
+      auth: {
+        user: twoFaCfg.smtpUser,
+        pass: twoFaCfg.smtpPass,
+      },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+    });
+
+    const fromName = twoFaCfg.smtpFromName || 'TECHLA Admin Security';
+    const timeStr = new Date().toLocaleString('en-LK', { timeZone: 'Asia/Colombo' });
+
+    const html = `
+      <div style="font-family:Arial,Helvetica,sans-serif;max-width:520px;margin:0 auto;background:#0b1220;color:#f8fafc;border-radius:16px;overflow:hidden;border:1px solid #1e293b;">
+        <div style="background:linear-gradient(135deg,#0f172a,#1e3a8a);padding:22px 24px;border-bottom:1px solid #1e293b;">
+          <div style="font-size:11px;letter-spacing:2px;font-weight:800;color:#93c5fd;text-transform:uppercase;">HIGH-SECURITY VAULT ACCESS</div>
+          <div style="font-size:20px;font-weight:900;color:#ffffff;margin-top:4px;">TECHLA&#8203;.LK Marketing API Reveal</div>
+        </div>
+        <div style="padding:24px;">
+          <p style="font-size:14px;color:#cbd5e1;margin:0 0 14px;line-height:1.5;">
+            Someone requested to view the full unmasked <strong>AI Marketing API Credentials</strong> (Gemini API Key, Meta Access Token &amp; Webhook URL) in the Admin Dashboard.
+          </p>
+          <div style="background:#020617;border:1px solid #334155;border-radius:12px;padding:18px;text-align:center;margin:18px 0;">
+            <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:1.5px;margin-bottom:6px;">One-Time Verification Code</div>
+            <div style="font-size:34px;font-weight:900;letter-spacing:8px;color:#38bdf8;font-family:monospace;">${otpCode}</div>
+            <div style="font-size:11px;color:#94a3b8;margin-top:8px;">Expires in ${expiryMinutes} minutes • Single use only</div>
+          </div>
+          <p style="font-size:12px;color:#94a3b8;margin:12px 0 4px;"><strong>Requested By:</strong> TECHLA&#8203;.LK</p>
+          <p style="font-size:12px;color:#94a3b8;margin:4px 0 14px;"><strong>Time (SLT):</strong> ${timeStr}</p>
+          <p style="font-size:12px;color:#fca5a5;margin:0;line-height:1.5;">
+            If you did not request this, ignore this email — your full API keys remain completely hidden and locked.
+          </p>
+        </div>
+      </div>
+    `;
+
+    await transporter.sendMail({
+      from: `"${fromName}" <${twoFaCfg.smtpUser}>`,
+      to: MARKETING_SECRETS_OWNER_EMAIL,
+      subject: `🔐 TECHLA.LK High-Security Code: ${otpCode} (View Marketing API Keys)`,
+      text: `Your TECHLA.LK high-security verification code to reveal full Marketing API credentials is: ${otpCode}\nExpires in ${expiryMinutes} minutes. Single use only.\nRequested at: ${timeStr} SLT.`,
+      html,
+    });
+
+    lastRevealOtpSentAt = now;
+    marketingRevealChallenges.set(challengeId, {
+      codeHash,
+      expiresAt: now + expiryMinutes * 60 * 1000,
+      attempts: 0,
+      maxAttempts: 5,
+      userId: req.user?.userId || req.user?.id || 'admin',
+    });
+
+    res.json({
+      challengeId,
+      maskedEmail: 'si***@gmail.com',
+      expiresInSeconds: expiryMinutes * 60,
+      message: '6-digit high-security code sent exclusively to si***@gmail.com.',
+    });
+  } catch (err) {
+    console.error('requestMarketingSecretsReveal error:', err);
+    res.status(500).json({ error: 'Failed to send verification code email. Please check SMTP settings.' });
+  }
+};
+
+/**
+ * High-Security 2FA Step 2: Verify 6-digit OTP and return full unmasked Marketing API credentials once.
+ */
+exports.verifyMarketingSecretsReveal = async (req, res) => {
+  try {
+    const { challengeId, code } = req.body || {};
+    const cleanId = String(challengeId || '').trim();
+    const cleanCode = String(code || '').replace(/\D/g, '').trim();
+
+    if (!cleanId || cleanCode.length !== 6) {
+      return res.status(400).json({ error: 'Please enter the 6-digit verification code sent to your email.' });
+    }
+
+    const entry = marketingRevealChallenges.get(cleanId);
+    if (!entry) {
+      return res.status(400).json({ error: 'Verification session expired or invalid. Please request a new code.' });
+    }
+
+    if (Date.now() > entry.expiresAt) {
+      marketingRevealChallenges.delete(cleanId);
+      return res.status(400).json({ error: 'Verification code expired. Please request a new code.' });
+    }
+
+    if (entry.attempts >= entry.maxAttempts) {
+      marketingRevealChallenges.delete(cleanId);
+      return res.status(429).json({ error: 'Too many invalid attempts. Please request a fresh code.' });
+    }
+
+    const providedHash = crypto.createHash('sha256').update(cleanCode).digest('hex');
+    const isMatch = crypto.timingSafeEqual(Buffer.from(providedHash), Buffer.from(entry.codeHash));
+
+    if (!isMatch) {
+      entry.attempts += 1;
+      const remaining = Math.max(0, entry.maxAttempts - entry.attempts);
+      if (remaining === 0) marketingRevealChallenges.delete(cleanId);
+      return res.status(401).json({
+        error: remaining > 0
+          ? `Invalid 6-digit code. ${remaining} attempt(s) remaining.`
+          : 'Too many invalid attempts. Please request a new code.',
+      });
+    }
+
+    // Consume challenge immediately (one-time use)
+    marketingRevealChallenges.delete(cleanId);
+
+    const config = await loadConfig();
+    res.json({
+      message: 'Identity verified! Full Marketing API credentials unlocked temporarily.',
+      revealed: {
+        geminiApiKey: config.geminiApiKey || '',
+        n8nWebhookUrl: config.n8nWebhookUrl || '',
+        facebookPageId: config.facebookPageId || '',
+        instagramBusinessId: config.instagramBusinessId || '',
+        facebookPageAccessToken: config.facebookPageAccessToken || '',
+        tiktokAccessToken: config.tiktokAccessToken || '',
+        agentIngestSecret: config.agentIngestSecret || '',
+      },
+    });
+  } catch (err) {
+    console.error('verifyMarketingSecretsReveal error:', err);
+    res.status(500).json({ error: 'Failed to verify security code.' });
   }
 };
 

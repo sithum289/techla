@@ -169,6 +169,114 @@ export default function AdminMarketingHub({ token, products = [], storeCards = D
   });
   const [savingConfig, setSavingConfig] = useState(false);
 
+  // High-Security 2FA Reveal State (sithumgimhan746@gmail.com exclusive OTP)
+  const [revealStep, setRevealStep] = useState('locked'); // 'locked' | 'otp' | 'unlocked'
+  const [revealChallengeId, setRevealChallengeId] = useState('');
+  const [revealMaskedEmail, setRevealMaskedEmail] = useState('si***@gmail.com');
+  const [revealOtp, setRevealOtp] = useState('');
+  const [revealBusy, setRevealBusy] = useState(false);
+  const [revealError, setRevealError] = useState('');
+  const [revealedSecrets, setRevealedSecrets] = useState(null);
+  const [revealSecondsLeft, setRevealSecondsLeft] = useState(0);
+
+  const lockRevealedSecrets = useCallback(() => {
+    setRevealStep('locked');
+    setRevealChallengeId('');
+    setRevealOtp('');
+    setRevealError('');
+    setRevealedSecrets(null);
+    setRevealSecondsLeft(0);
+    setConfigForm((prev) => ({
+      ...prev,
+      geminiApiKey: config.geminiApiKeyMasked || '',
+      facebookPageAccessToken: config.facebookTokenMasked || '',
+      tiktokAccessToken: config.tiktokTokenMasked || '',
+    }));
+  }, [config.geminiApiKeyMasked, config.facebookTokenMasked, config.tiktokTokenMasked]);
+
+  useEffect(() => {
+    if (revealStep !== 'unlocked' || revealSecondsLeft <= 0) return;
+    const timer = setInterval(() => {
+      setRevealSecondsLeft((sec) => {
+        if (sec <= 1) {
+          lockRevealedSecrets();
+          return 0;
+        }
+        return sec - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [revealStep, revealSecondsLeft, lockRevealedSecrets]);
+
+  useEffect(() => {
+    if (!showApiConfig && revealStep !== 'locked') {
+      lockRevealedSecrets();
+    }
+  }, [showApiConfig, revealStep, lockRevealedSecrets]);
+
+  const handleRequestRevealOtp = async () => {
+    setRevealBusy(true);
+    setRevealError('');
+    try {
+      const res = await fetch(`${API_BASE_URL}/marketing/config/reveal/request`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to send verification code');
+      setRevealChallengeId(data.challengeId || '');
+      setRevealMaskedEmail(data.maskedEmail || 'si***@gmail.com');
+      setRevealOtp('');
+      setRevealStep('otp');
+    } catch (err) {
+      setRevealError(err.message || 'Could not send 2FA code');
+    } finally {
+      setRevealBusy(false);
+    }
+  };
+
+  const handleVerifyRevealOtp = async () => {
+    const cleanCode = revealOtp.replace(/\D/g, '').trim();
+    if (cleanCode.length !== 6) {
+      setRevealError('Please enter the 6-digit code sent to your email.');
+      return;
+    }
+    setRevealBusy(true);
+    setRevealError('');
+    try {
+      const res = await fetch(`${API_BASE_URL}/marketing/config/reveal/verify`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ challengeId: revealChallengeId, code: cleanCode }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Invalid verification code');
+      const full = data.revealed || {};
+      setRevealedSecrets(full);
+      setConfigForm({
+        geminiApiKey: full.geminiApiKey || '',
+        facebookPageId: full.facebookPageId || '',
+        facebookPageAccessToken: full.facebookPageAccessToken || '',
+        instagramBusinessId: full.instagramBusinessId || '',
+        tiktokAccessToken: full.tiktokAccessToken || '',
+        n8nWebhookUrl: full.n8nWebhookUrl || '',
+      });
+      setRevealStep('unlocked');
+      setRevealSecondsLeft(120);
+      setRevealOtp('');
+    } catch (err) {
+      setRevealError(err.message || 'Verification failed');
+    } finally {
+      setRevealBusy(false);
+    }
+  };
+
   const inStockProducts = products.filter((p) => p && p.inStock !== false);
   const activeCards =
     Array.isArray(storeCards) && storeCards.length > 0 ? storeCards : DEFAULT_STORE_CARDS;
@@ -618,15 +726,163 @@ export default function AdminMarketingHub({ token, products = [], storeCards = D
           onSubmit={handleSaveConfig}
           className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 shadow-sm space-y-5"
         >
-          <div>
-            <h3 className="font-heading font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
-              <i className="fa-solid fa-sliders text-techla-500" />
-              <span>Connect Gemini AI, Facebook/Instagram API &amp; n8n Automation</span>
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              All fields are optional — you can already generate AI posts &amp; posters right now! Add tokens below whenever you want 1-click auto-publish after Admin approval.
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div>
+              <h3 className="font-heading font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
+                <i className="fa-solid fa-sliders text-techla-500" />
+                <span>Connect Gemini AI, Facebook/Instagram API &amp; n8n Automation</span>
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                All fields are optional — you can already generate AI posts &amp; posters right now! Add tokens below whenever you want 1-click auto-publish after Admin approval.
+              </p>
+            </div>
+
+            {/* High-Security 2FA Reveal Control */}
+            <div className="shrink-0">
+              {revealStep === 'locked' && (
+                <button
+                  type="button"
+                  onClick={handleRequestRevealOtp}
+                  disabled={revealBusy}
+                  className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-700 dark:text-amber-300 font-extrabold text-xs flex items-center gap-2 transition-all disabled:opacity-60"
+                >
+                  <i className={`fa-solid ${revealBusy ? 'fa-spinner fa-spin' : 'fa-shield-halved'}`} />
+                  <span>{revealBusy ? 'Sending 2FA Code...' : 'View Full Keys (2FA)'}</span>
+                </button>
+              )}
+              {revealStep === 'unlocked' && (
+                <button
+                  type="button"
+                  onClick={lockRevealedSecrets}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-extrabold text-xs flex items-center gap-2 transition-all"
+                >
+                  <i className="fa-solid fa-lock" />
+                  <span>Hide &amp; Re-Lock ({revealSecondsLeft}s)</span>
+                </button>
+              )}
+            </div>
           </div>
+
+          {/* 2FA Error Banner */}
+          {revealError && (
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center justify-between gap-2">
+              <span>
+                <i className="fa-solid fa-triangle-exclamation mr-1.5" />
+                {revealError}
+              </span>
+              <button type="button" onClick={() => setRevealError('')} className="opacity-70 hover:opacity-100">
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
+          )}
+
+          {/* 2FA Step: Enter 6-Digit Email Code */}
+          {revealStep === 'otp' && (
+            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 space-y-3 text-xs">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="font-black text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                    <i className="fa-solid fa-key" />
+                    <span>High-Security 2FA Verification Required</span>
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">
+                    A one-time 6-digit code was sent exclusively to <strong>{revealMaskedEmail}</strong>. Enter it below to temporarily view all saved API keys &amp; tokens.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRevealStep('locked');
+                    setRevealOtp('');
+                    setRevealError('');
+                  }}
+                  className="text-slate-400 hover:text-slate-600 dark:hover:text-white"
+                >
+                  <i className="fa-solid fa-xmark" />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={revealOtp}
+                  onChange={(e) => setRevealOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleVerifyRevealOtp();
+                    }
+                  }}
+                  placeholder="Enter 6-digit code"
+                  className="w-44 px-3.5 py-2 rounded-xl bg-white dark:bg-[#050813] border border-amber-500/40 font-mono text-sm font-black tracking-[0.25em] text-center"
+                />
+                <button
+                  type="button"
+                  onClick={handleVerifyRevealOtp}
+                  disabled={revealBusy || revealOtp.length !== 6}
+                  className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <i className={`fa-solid ${revealBusy ? 'fa-spinner fa-spin' : 'fa-unlock-keyhole'}`} />
+                  <span>Verify &amp; Reveal</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRequestRevealOtp}
+                  disabled={revealBusy}
+                  className="px-3 py-2 rounded-xl bg-slate-200/80 dark:bg-white/10 hover:bg-slate-300 dark:hover:bg-white/20 text-slate-700 dark:text-slate-200 font-bold text-[11px]"
+                >
+                  Resend Code
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 2FA Unlocked Summary Vault Card */}
+          {revealStep === 'unlocked' && revealedSecrets && (
+            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-black text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                  <i className="fa-solid fa-unlock-keyhole" />
+                  <span>Full Saved Credentials Unlocked (Auto-locks in {revealSecondsLeft}s)</span>
+                </span>
+                <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                  Values are also loaded in the fields below
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {[
+                  { key: 'revGemini', label: 'Google Gemini API Key', val: revealedSecrets.geminiApiKey },
+                  { key: 'revWebhook', label: 'n8n / Make.com Webhook URL', val: revealedSecrets.n8nWebhookUrl },
+                  { key: 'revFbId', label: 'Facebook Page ID', val: revealedSecrets.facebookPageId },
+                  { key: 'revIgId', label: 'Instagram Business Account ID', val: revealedSecrets.instagramBusinessId },
+                  { key: 'revMetaToken', label: 'Meta Page Access Token', val: revealedSecrets.facebookPageAccessToken },
+                  { key: 'revAgentSecret', label: 'TECHLA_AGENT_SECRET', val: revealedSecrets.agentIngestSecret },
+                ].map((item) => (
+                  <div
+                    key={item.key}
+                    className="flex items-center justify-between gap-2 bg-white dark:bg-[#050813] px-3 py-2 rounded-xl border border-emerald-500/20"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{item.label}</div>
+                      <div className="font-mono text-[11px] text-slate-800 dark:text-slate-100 break-all">
+                        {item.val || <span className="italic text-slate-400">(Not set)</span>}
+                      </div>
+                    </div>
+                    {item.val && (
+                      <button
+                        type="button"
+                        onClick={() => copyText(item.key, item.val)}
+                        className="text-[10px] font-extrabold px-2 py-1 rounded bg-slate-100 dark:bg-white/10 hover:bg-emerald-600 hover:text-white shrink-0"
+                      >
+                        {copiedKey === item.key ? 'Copied!' : 'Copy'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             <div>

@@ -13,6 +13,8 @@ router.post('/agent-auto-draft', marketingController.triggerDailyAutoDraft);
 // Admin-only Marketing Hub & Approval Gate Routes
 router.get('/config', requireAdmin, marketingController.getMarketingConfig);
 router.put('/config', requireAdmin, marketingController.updateMarketingConfig);
+router.post('/config/reveal/request', requireAdmin, marketingController.requestMarketingSecretsReveal);
+router.post('/config/reveal/verify', requireAdmin, marketingController.verifyMarketingSecretsReveal);
 
 router.get('/posts', requireAdmin, marketingController.getMarketingPosts);
 router.post('/generate', requireAdmin, marketingController.generateCampaignDrafts);
