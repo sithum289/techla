@@ -730,10 +730,10 @@ export default function AdminMarketingHub({ token, products = [], storeCards = D
             <div>
               <h3 className="font-heading font-black text-base text-slate-900 dark:text-white flex items-center gap-2">
                 <i className="fa-solid fa-sliders text-techla-500" />
-                <span>Connect Gemini AI, Facebook/Instagram API &amp; n8n Automation</span>
+                <span>Connect Gemini AI &amp; Make.com Automation (FB • IG • TikTok)</span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                All fields are optional — you can already generate AI posts &amp; posters right now! Add tokens below whenever you want 1-click auto-publish after Admin approval.
+                Used for AI post generation and 1-click auto-publishing to Facebook, Instagram &amp; TikTok via Make.com after Admin approval.
               </p>
             </div>
 
@@ -853,10 +853,7 @@ export default function AdminMarketingHub({ token, products = [], storeCards = D
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {[
                   { key: 'revGemini', label: 'Google Gemini API Key', val: revealedSecrets.geminiApiKey },
-                  { key: 'revWebhook', label: 'n8n / Make.com Webhook URL', val: revealedSecrets.n8nWebhookUrl },
-                  { key: 'revFbId', label: 'Facebook Page ID', val: revealedSecrets.facebookPageId },
-                  { key: 'revIgId', label: 'Instagram Business Account ID', val: revealedSecrets.instagramBusinessId },
-                  { key: 'revMetaToken', label: 'Meta Page Access Token', val: revealedSecrets.facebookPageAccessToken },
+                  { key: 'revWebhook', label: 'Make.com / TikTok Webhook URL', val: revealedSecrets.n8nWebhookUrl },
                   { key: 'revAgentSecret', label: 'TECHLA_AGENT_SECRET', val: revealedSecrets.agentIngestSecret },
                 ].map((item) => (
                   <div
@@ -900,52 +897,13 @@ export default function AdminMarketingHub({ token, products = [], storeCards = D
 
             <div>
               <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                n8n / Zapier Approved-Post Webhook URL (For TikTok / Multi-Channel)
+                Make.com / Automation Webhook URL (Facebook, Instagram &amp; TikTok)
               </label>
               <input
                 type="url"
                 value={configForm.n8nWebhookUrl}
                 onChange={(e) => setConfigForm({ ...configForm, n8nWebhookUrl: e.target.value })}
-                placeholder="https://your-n8n-instance/webhook/techla-approved-post"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
-              />
-            </div>
-
-            <div>
-              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Facebook Page ID (Meta Graph API)
-              </label>
-              <input
-                type="text"
-                value={configForm.facebookPageId}
-                onChange={(e) => setConfigForm({ ...configForm, facebookPageId: e.target.value })}
-                placeholder="e.g. 104928374651234"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
-              />
-            </div>
-
-            <div>
-              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Instagram Business Account ID (Linked to FB Page — Optional)
-              </label>
-              <input
-                type="text"
-                value={configForm.instagramBusinessId}
-                onChange={(e) => setConfigForm({ ...configForm, instagramBusinessId: e.target.value })}
-                placeholder="e.g. 17841405793187218 (Add anytime once IG Business is created)"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
-              />
-            </div>
-
-            <div className="md:col-span-2">
-              <label className="block font-bold uppercase tracking-wider text-slate-400 mb-1">
-                Meta Page Access Token (Used for Facebook Page &amp; Instagram Business)
-              </label>
-              <input
-                type="text"
-                value={configForm.facebookPageAccessToken}
-                onChange={(e) => setConfigForm({ ...configForm, facebookPageAccessToken: e.target.value })}
-                placeholder="EAAG... (Long-Lived Page Access Token from developers.facebook.com)"
+                placeholder="https://hook.eu1.make.com/..."
                 className="w-full px-3.5 py-2.5 rounded-xl bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10"
               />
             </div>
