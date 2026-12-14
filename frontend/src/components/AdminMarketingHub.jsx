@@ -191,8 +191,9 @@ export default function AdminMarketingHub({ token, products = [], storeCards = D
       geminiApiKey: config.geminiApiKeyMasked || '',
       facebookPageAccessToken: config.facebookTokenMasked || '',
       tiktokAccessToken: config.tiktokTokenMasked || '',
+      n8nWebhookUrl: config.n8nWebhookUrl || '',
     }));
-  }, [config.geminiApiKeyMasked, config.facebookTokenMasked, config.tiktokTokenMasked]);
+  }, [config.geminiApiKeyMasked, config.facebookTokenMasked, config.tiktokTokenMasked, config.n8nWebhookUrl]);
 
   useEffect(() => {
     if (revealStep !== 'unlocked' || revealSecondsLeft <= 0) return;
@@ -900,7 +901,7 @@ export default function AdminMarketingHub({ token, products = [], storeCards = D
                 Make.com / Automation Webhook URL (Facebook, Instagram &amp; TikTok)
               </label>
               <input
-                type="url"
+                type="text"
                 value={configForm.n8nWebhookUrl}
                 onChange={(e) => setConfigForm({ ...configForm, n8nWebhookUrl: e.target.value })}
                 placeholder="https://hook.eu1.make.com/..."
@@ -933,15 +934,25 @@ export default function AdminMarketingHub({ token, products = [], storeCards = D
               </div>
               <div className="flex items-center gap-2 bg-white dark:bg-[#050813] px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10">
                 <code className="text-[11px] text-emerald-600 dark:text-emerald-400 truncate flex-1">
-                  TECHLA_AGENT_SECRET: {config.agentIngestSecret || 'loading...'}
+                  TECHLA_AGENT_SECRET:{' '}
+                  {revealStep === 'unlocked' && revealedSecrets?.agentIngestSecret
+                    ? revealedSecrets.agentIngestSecret
+                    : config.agentIngestSecret || 'loading...'}
                 </code>
-                <button
-                  type="button"
-                  onClick={() => copyText('agentSecret', config.agentIngestSecret)}
-                  className="text-[10px] font-extrabold px-2 py-1 rounded bg-slate-100 dark:bg-white/10 hover:bg-emerald-600 hover:text-white shrink-0"
-                >
-                  {copiedKey === 'agentSecret' ? 'Copied!' : 'Copy Secret'}
-                </button>
+                {revealStep === 'unlocked' && revealedSecrets?.agentIngestSecret ? (
+                  <button
+                    type="button"
+                    onClick={() => copyText('agentSecret', revealedSecrets.agentIngestSecret)}
+                    className="text-[10px] font-extrabold px-2 py-1 rounded bg-slate-100 dark:bg-white/10 hover:bg-emerald-600 hover:text-white shrink-0"
+                  >
+                    {copiedKey === 'agentSecret' ? 'Copied!' : 'Copy Secret'}
+                  </button>
+                ) : (
+                  <span className="text-[10px] font-extrabold px-2 py-1 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 shrink-0">
+                    <i className="fa-solid fa-lock mr-1" />
+                    2FA Locked
+                  </span>
+                )}
               </div>
             </div>
           </div>

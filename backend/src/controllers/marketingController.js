@@ -527,8 +527,20 @@ Return ONLY valid JSON with these exact keys (no markdown fences):
   return null;
 };
 
+const maskWebhookUrl = (val) => {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    const tail = s.length > 6 ? s.slice(-4) : '';
+    return `${u.origin}/••••••••${tail}`;
+  } catch {
+    return maskSecret(s);
+  }
+};
+
 /**
- * Admin: Get Marketing Config (Secrets Masked)
+ * Admin: Get Marketing Config (ALL Secrets Masked — Full Values Require Owner 2FA)
  */
 exports.getMarketingConfig = async (req, res) => {
   try {
@@ -544,8 +556,9 @@ exports.getMarketingConfig = async (req, res) => {
       instagramBusinessId: config.instagramBusinessId || '',
       hasTiktokToken: Boolean(config.tiktokAccessToken),
       tiktokTokenMasked: maskSecret(config.tiktokAccessToken),
-      n8nWebhookUrl: config.n8nWebhookUrl || '',
-      agentIngestSecret: config.agentIngestSecret || '',
+      hasN8nWebhook: Boolean(config.n8nWebhookUrl),
+      n8nWebhookUrl: maskWebhookUrl(config.n8nWebhookUrl),
+      agentIngestSecret: maskSecret(config.agentIngestSecret),
     });
   } catch (err) {
     console.error('getMarketingConfig error:', err);
@@ -580,7 +593,7 @@ exports.updateMarketingConfig = async (req, res) => {
       instagramBusinessId:
         body.instagramBusinessId !== undefined ? String(body.instagramBusinessId).trim() : existing.instagramBusinessId,
       tiktokAccessToken: keepOrUpdate(body.tiktokAccessToken, existing.tiktokAccessToken),
-      n8nWebhookUrl: body.n8nWebhookUrl !== undefined ? String(body.n8nWebhookUrl).trim() : existing.n8nWebhookUrl,
+      n8nWebhookUrl: keepOrUpdate(body.n8nWebhookUrl, existing.n8nWebhookUrl),
       agentIngestSecret: body.regenerateAgentSecret
         ? 'techla_agent_' + crypto.randomBytes(16).toString('hex')
         : existing.agentIngestSecret,
@@ -600,8 +613,9 @@ exports.updateMarketingConfig = async (req, res) => {
         instagramBusinessId: saved.instagramBusinessId,
         hasTiktokToken: Boolean(saved.tiktokAccessToken),
         tiktokTokenMasked: maskSecret(saved.tiktokAccessToken),
-        n8nWebhookUrl: saved.n8nWebhookUrl,
-        agentIngestSecret: saved.agentIngestSecret,
+        hasN8nWebhook: Boolean(saved.n8nWebhookUrl),
+        n8nWebhookUrl: maskWebhookUrl(saved.n8nWebhookUrl),
+        agentIngestSecret: maskSecret(saved.agentIngestSecret),
       },
     });
   } catch (err) {
