@@ -281,7 +281,7 @@ const buildSmartTemplateCampaign = (product, storeMeta, language = 'english', to
       `💰 මිල: ${formatLkr(price)}${hasOffer ? ` (Save ${formatLkr(savings)})` : ''}`,
       `💜 Koko Pay (0% Interest): 3 x ${formatLkr(kokoPerMonth)}`,
       `🛡️ ${condition}`,
-      `🚚 Island-wide Delivery | Matale COD Available`,
+      `🚚 Island-wide Courier Delivery | Cash on Delivery Available`,
       ``,
       `👉 Order via link in bio (techla.lk) or WhatsApp ${storeMeta.hotline}`,
       ``,
@@ -325,7 +325,7 @@ const buildSmartTemplateCampaign = (product, storeMeta, language = 'english', to
       `💳 Koko Pay 0% Installments: 3 x ${formatLkr(kokoPerMonth)}/mo`,
       variantLine ? `⚙️ Available Options: ${variantLine}` : null,
       `🛡️ Warranty: ${condition}`,
-      `🚚 Fast Island-wide Courier Delivery (1–3 Working Days) | Cash on Delivery in Matale Area`,
+      `🚚 Fast Island-wide Courier Delivery (1–3 Working Days) | Cash on Delivery Available`,
       ``,
       `🛒 Order Online 24/7: ${productUrl}`,
       `📞 Direct Hotline / WhatsApp: ${storeMeta.hotline}`,
@@ -352,7 +352,7 @@ const buildSmartTemplateCampaign = (product, storeMeta, language = 'english', to
     const tiktokScript = [
       { time: '0–3s (Hook)', visual: `Dynamic zoom reveal of ${title} with "${formatLkr(price)}" text pop`, audio: `"Looking for the best value ${category} in Sri Lanka under ${formatLkr(price)}? Stop scrolling!"` },
       { time: '3–10s (Features)', visual: 'Quick 3-angle showcase of product & specs overlay', audio: `"Meet the ${title}. Fully tested by TECHLA with ${condition}.${variantLine ? ' Choose the exact package that fits your desk!' : ''}"` },
-      { time: '10–18s (Payment & Delivery)', visual: 'Show Bank Transfer / HelaPay / Koko 3x & courier box animation', audio: `"Pay via Bank Transfer, HelaPay, or split it into 3 interest-free Koko payments of just ${formatLkr(kokoPerMonth)}!"` },
+      { time: '10–18s (Payment & Delivery)', visual: 'Show Bank Transfer / LankaQR / Koko 3x & courier box animation', audio: `"Pay via Bank Transfer, LankaQR, or split it into 3 interest-free Koko payments of just ${formatLkr(kokoPerMonth)}!"` },
       { time: '18–25s (CTA)', visual: 'Show techla.lk mobile checkout & hotline overlay', audio: `"Island-wide delivery in 1 to 3 working days. Tap the link in bio to order from TECHLA.LK today!"` },
     ];
 
@@ -413,7 +413,7 @@ const buildSmartTemplateCampaign = (product, storeMeta, language = 'english', to
       { time: '0–3s (Hook)', visual: `Fast zoom on ${title} + bold price pop-up "${formatLkr(price)}"`, audio: `"Best value ${category} in Sri Lanka for just ${formatLkr(price)}! රු. ${price.toLocaleString('en-US')} ට මේ offer එක මගහරින්න එපා!"` },
       { time: '3–10s (Showcase)', visual: 'Clean close-up shots + specs bullet overlay on screen', audio: `"${title} — ${condition} සමඟ TECHLA.LK වෙතින්.${variantLine ? ' Choose the exact package that fits your setup!' : ''}"` },
       { time: '10–18s (Offer & Koko)', visual: 'Show original price crossed out + Koko Pay 3x badge', audio: `"${hasOffer ? `Was ${formatLkr(originalPrice)}, now only ${formatLkr(price)}! ` : ''}Koko Pay එකෙන් 0% interest මාස 3න් ${formatLkr(kokoPerMonth)} ගානේ ගෙවන්නත් පුළුවන්!"` },
-      { time: '18–25s (Call to Action)', visual: 'Show techla.lk checkout page + WhatsApp hotline overlay', audio: `"Island-wide delivery available & Matale COD! Tap techla.lk in bio or WhatsApp ${storeMeta.hotline} today!"` },
+      { time: '18–25s (Call to Action)', visual: 'Show techla.lk checkout page + WhatsApp hotline overlay', audio: `"Island-wide courier delivery & Cash on Delivery available! Tap techla.lk in bio or WhatsApp ${storeMeta.hotline} today!"` },
     ];
 
     return {
@@ -445,7 +445,7 @@ const buildSmartTemplateCampaign = (product, storeMeta, language = 'english', to
       `💳 Koko Pay 0% Installments: 3 x ${formatLkr(kokoPerMonth)}/mo`,
       variantLine ? `⚙️ Available Options: ${variantLine}` : null,
       `🛡️ Warranty: ${condition}`,
-      `🚚 Fast Island-wide Courier Delivery (1–3 Working Days) | Cash on Delivery in Matale Area`,
+      `🚚 Fast Island-wide Courier Delivery (1–3 Working Days) | Cash on Delivery Available`,
       ``,
       `🛒 Order Online 24/7: ${productUrl}`,
       `📞 Direct Hotline / WhatsApp: ${storeMeta.hotline}`,
@@ -469,7 +469,7 @@ const buildSmartTemplateCampaign = (product, storeMeta, language = 'english', to
     tiktokScript: [
       { time: '0–3s (Hook)', visual: `Dynamic zoom reveal of ${title} with "${formatLkr(price)}" text pop`, audio: `"Looking for the best value ${category} in Sri Lanka under ${formatLkr(price)}? Stop scrolling!"` },
       { time: '3–10s (Features)', visual: 'Quick 3-angle showcase of product & specs overlay', audio: `"Meet the ${title}. Fully tested by TECHLA with ${condition}."` },
-      { time: '10–18s (Payment & Delivery)', visual: 'Show Bank Transfer / HelaPay / Koko 3x & courier box animation', audio: `"Pay via Bank Transfer, HelaPay, or split it into 3 interest-free Koko payments of just ${formatLkr(kokoPerMonth)}!"` },
+      { time: '10–18s (Payment & Delivery)', visual: 'Show Bank Transfer / LankaQR / Koko 3x & courier box animation', audio: `"Pay via Bank Transfer, LankaQR, or split it into 3 interest-free Koko payments of just ${formatLkr(kokoPerMonth)}!"` },
       { time: '18–25s (CTA)', visual: 'Show techla.lk mobile checkout & hotline overlay', audio: `"Island-wide delivery in 1 to 3 working days. Tap the link in bio to order from TECHLA.LK today!"` },
     ],
     hashtags: baseHashtags,
@@ -493,7 +493,7 @@ const generateWithGeminiIfConfigured = async (config, product, storeMeta, langua
       ? 'Write clean, high-converting bilingual copy combining crisp English with natural Sri Lankan Sinhala (සිංහල Unicode script — NOT Singlish/romanized Sinhala). Keep product specs, pricing and headers clear in English and highlight key offers, Koko installments, delivery & CTA naturally in both English and Sinhala.'
       : 'Write crisp, professional, high-converting Sri Lankan English e-commerce copy (pure English, no Singlish).';
 
-  const prompt = `You are TECHLA (PVT) LTD's Senior Digital Marketing AI Agent in Sri Lanka (techla.lk, Matale, island-wide courier delivery, Koko Pay 3x 0% installments, Bank Transfer, HelaPay, Matale COD).
+  const prompt = `You are TECHLA (PVT) LTD's Senior Digital Marketing AI Agent in Sri Lanka (techla.lk, island-wide courier delivery, Koko Pay 3x 0% installments, Bank Transfer, LankaQR, Cash on Delivery Available).
 Create a complete social media campaign for this product:
 - Title: ${product.title}
 - Brand: ${product.brand || 'TECHLA'}
