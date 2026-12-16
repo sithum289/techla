@@ -73,30 +73,6 @@ export default function Footer() {
                 <i className="fa-brands fa-youtube text-xs" />
               </a>
             </div>
-            <div className="pt-12 mt-6 border-t border-white/10 max-w-sm">
-              <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/80 mb-3">
-                Official TECHLA (PVT) LTD Platform
-              </div>
-              <a
-                href="https://techlavehicles.techla.lk"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 px-4 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 hover:border-white/30 text-white transition-all group"
-              >
-              
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2 font-heading font-normal text-base tracking-wide text-white">
-                    <span>TECHLA Vehicles</span>
-                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white text-slate-950 leading-none">
-                      NEW
-                    </span>
-                  </span>
-                  <span className="block text-[11px] font-medium text-white/85 mt-0.5">
-                    Buy &amp; Sell Cars, Bikes, Vans &amp; SUVs • techlavehicles.techla.lk ↗
-                  </span>
-                </span>
-              </a>
-            </div>
           </div>
 
           {/* Solutions Links */}
@@ -185,6 +161,36 @@ export default function Footer() {
             </div>
           </div>
 
+        </div>
+
+        {/* Bottom Official Sister Platform Banner (Appears cleanly at the bottom on Mobile & Desktop) */}
+        <div className="py-6 border-b border-slate-800 dark:border-white/10 flex flex-col items-start gap-3">
+          <div>
+            <div className="text-[10px] font-extrabold uppercase tracking-widest text-white/75 mb-1">
+              Official TECHLA (PVT) LTD Platform
+            </div>
+            <p className="text-[11px] text-slate-400">
+              Explore Sri Lanka&apos;s trusted vehicle marketplace by TECHLA.
+            </p>
+          </div>
+          <a
+            href="https://techlavehicles.techla.lk"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-between gap-4 px-4 py-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 hover:border-white/30 text-white transition-all group w-full max-w-md"
+          >
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-2 font-heading font-normal text-base tracking-wide text-white">
+                <span>TECHLA Vehicles</span>
+                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-white text-slate-950 leading-none">
+                  NEW
+                </span>
+              </span>
+              <span className="block text-[11px] font-medium text-white/85 mt-0.5">
+                Buy &amp; Sell Cars, Bikes, Vans &amp; SUVs • techlavehicles.techla.lk ↗
+              </span>
+            </span>
+          </a>
         </div>
 
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-slate-500">
