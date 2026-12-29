@@ -8,6 +8,7 @@ import { isPositiveNumber, isNonNegativeInt, isValidPassword } from '../utils/va
 import { invalidateClientCache } from '../utils/storeCache';
 import QuotationModal from './QuotationModal';
 import AdminMarketingHub from './AdminMarketingHub';
+import AdminWhatsAppAI from './AdminWhatsAppAI';
 import Admin2FASecurity from './Admin2FASecurity';
 import OfficialApprovalEmailCard from './OfficialApprovalEmailCard';
 import AdminContactDirectoryCard from './AdminContactDirectoryCard';
@@ -1299,6 +1300,19 @@ export default function AdminDashboard() {
             >
               <i className="fa-solid fa-bullhorn" />
               <span>AI Marketing</span>
+            </button>
+
+            {/* 24/7 WHATSAPP AI SALES & ORDER AGENT */}
+            <button
+              onClick={() => setActiveTab('whatsappai')}
+              className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shrink-0 ${
+                activeTab === 'whatsappai'
+                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/20'
+                  : 'bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10'
+              }`}
+            >
+              <i className="fa-brands fa-whatsapp text-sm" />
+              <span>WhatsApp AI</span>
             </button>
 
             {/* DEDICATED ADMIN 2-STEP VERIFICATION (2FA) SECURITY TAB */}
@@ -4086,6 +4100,9 @@ export default function AdminDashboard() {
         {activeTab === 'marketing' && (
           <AdminMarketingHub token={token} products={products} storeCards={storeCards} />
         )}
+
+        {/* ==================== TAB: 24/7 WHATSAPP AI SALES & ORDER AGENT ==================== */}
+        {activeTab === 'whatsappai' && <AdminWhatsAppAI token={token} />}
 
         {/* ==================== TAB: ADMIN 2-STEP VERIFICATION (2FA) ==================== */}
         {activeTab === 'security2fa' && (

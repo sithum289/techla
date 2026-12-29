@@ -13,6 +13,7 @@ const settingsRoutes = require('./routes/settings');
 const categoryRoutes = require('./routes/categories');
 const reviewRoutes = require('./routes/reviews');
 const marketingRoutes = require('./routes/marketing');
+const whatsappRoutes = require('./routes/whatsapp');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -141,6 +142,7 @@ app.use('/api/settings', settingsRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/marketing', marketingRoutes);
+app.use('/api/whatsapp', whatsappRoutes);
 
 app.get('/', (req, res) => {
   res.json({ message: 'Techla API is running...' });
