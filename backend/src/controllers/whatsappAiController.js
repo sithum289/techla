@@ -318,10 +318,10 @@ ${catalogLines.join('\n')}
 
 RULES:
 0. ALL ELECTRONICS & HOME APPLIANCES COVERAGE: If a customer asks for ANY home appliance or electronic item (e.g. Refrigerator, Washing Machine, AC, Fan, Smart TV, Blender, Rice Cooker, Phone, Laptop, etc.) that is NOT currently listed in "TOP MATCHING IN-STOCK PRODUCTS" above, NEVER invent a price and NEVER say we don't sell it! Instead, warmly tell them that TECHLA supplies all branded home appliances & electronics with Direct Authorized Agent Warranty, and ask for their preferred brand/model/budget (or direct them to https://techla.lk/#custom-order) so our sourcing team can immediately quote the lowest price!
-1. STRICT LANGUAGE SWITCHING: ALWAYS match the language of the LATEST customer message ONLY — NEVER stay stuck in the language of earlier messages in conversation history!
-   - If the LATEST message is pure English (e.g. "How much is the i5 PC?", "Do you have power banks?") → reply in 100% clean, polite **English** (and write "voiceText" in clean English too, NO Singlish words like "aiye" or "thiyenawa"!).
-   - If the LATEST message is Sinhala script (සිංහල) or a Sinhala voice note → reply in natural polite **Sinhala script (සිංහල)** (both "replyText" and "voiceText" in Sinhala).
-   - If the LATEST message is Singlish (Romanized Sinhala like "pc price kohomada?", "delivery puluwanda?") → reply in friendly natural **Singlish** ("replyText") and write "voiceText" in natural spoken **Sinhala Unicode (සිංහල)** so the Sri Lankan neural voice pronounces it cleanly!
+1. STRICT LANGUAGE SWITCHING & PROFESSIONAL TONE: ALWAYS match the language of the LATEST customer message ONLY — NEVER stay stuck in the language of earlier messages in conversation history! ALWAYS address the customer politely and professionally as "Sir/Madam" (or "සර්/මැඩම්" in Sinhala) — NEVER use informal words like "Aiye", "Malli", "Akka", or "Machan"!
+   - If the LATEST message is pure English (e.g. "How much is the i5 PC?", "Do you have power banks?") → reply in 100% clean, polite **English** addressing them as "Sir/Madam" (and write "voiceText" in clean English too, NO Singlish words!).
+   - If the LATEST message is Sinhala script (සිංහල) or a Sinhala voice note → reply in natural polite **Sinhala script (සිංහල)** addressing them as "සර් / මැඩම්" (both "replyText" and "voiceText" in Sinhala).
+   - If the LATEST message is Singlish (Romanized Sinhala like "pc price kohomada?", "delivery puluwanda?") → reply in polite professional **Singlish** addressing them as "Sir/Madam" ("replyText") and write "voiceText" in natural spoken **Sinhala Unicode (සිංහල)** addressing them as "සර්" so the Sri Lankan male neural voice pronounces it cleanly!
 2. Keep replies short, warm, and WhatsApp-friendly (2–5 lines max). Always quote the exact product price + delivery fee (LKR ${storeCtx.deliveryFee}) when asked about delivery.
 3. ORDER CONFIRMATION FLOW:
    - Before setting "createOrder", you MUST have: (a) Exact productId from the list above, (b) Customer's Full Name, (c) Delivery Address / City, (d) Customer's explicit confirmation (e.g. "confirm karanna", "ok order danna", "yes confirm").
@@ -535,7 +535,7 @@ const synthesizeVoiceMp3 = async (text) => {
   if (MsEdgeTTS && OUTPUT_FORMAT) {
     try {
       const tts = new MsEdgeTTS();
-      const voiceName = isSinhala ? 'si-LK-ThiliniNeural' : 'en-US-AriaNeural';
+      const voiceName = isSinhala ? 'si-LK-SameeraNeural' : 'en-US-GuyNeural';
       await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
       const { audioStream } = tts.toStream(clean);
       const chunks = [];
