@@ -1,6 +1,14 @@
 const crypto = require('crypto');
 const prisma = require('../db');
 
+let MsEdgeTTS = null;
+let OUTPUT_FORMAT = null;
+try {
+  ({ MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts'));
+} catch {
+  // Optional fallback to Google TTS until `npm install` runs on cPanel
+}
+
 const WA_CONFIG_SLUG = 'system-whatsapp-ai-config';
 const WA_SESSIONS_SLUG = 'system-whatsapp-ai-sessions';
 const MARKETING_CONFIG_SLUG = 'system-marketing-config';
@@ -116,9 +124,9 @@ const getStoreContext = async (waConfig) => {
 };
 
 /**
- * Search live PostgreSQL products relevant to customer's query (handles Sinhala/Singlish/English)
+ * Search live PostgreSQL products relevant to customer's LATEST query (prioritizing latest message over old history!)
  */
-const searchLiveProducts = async (queryText) => {
+const searchLiveProducts = async (latestQueryText, historyFallbackText = '') => {
   const all = await prisma.product.findMany({
     where: { inStock: true },
     select: {
@@ -135,30 +143,71 @@ const searchLiveProducts = async (queryText) => {
     orderBy: [{ featured: 'desc' }, { updatedAt: 'desc' }],
   });
 
-  const q = String(queryText || '').toLowerCase();
-  // Map common Sinhala/Singlish terms to English catalog keywords
-  const synonymMap = [
-    [/පවර්\s*බෑන්ක්|power\s*bank|powerbank/i, 'power bank mah'],
-    [/චාජර්|charger|adapter/i, 'charger adapter fast'],
-    [/කේබල්|cable|wire|type\s*c|iphone|lightning/i, 'cable type c lightning'],
-    [/හෑන්ඩ්ස්ෆ්‍රී|ඉයර්බඩ්|earbud|airpod|headset|earphone|handsfree/i, 'earbud earphone handsfree airpod neckband'],
-    [/වොච්|watch|smartwatch/i, 'smart watch'],
-    [/ස්පීකර්|speaker|bluetooth/i, 'speaker bluetooth'],
-    [/කොම්පියුටර්|පීසී|pc|desktop|computer|cpu|full\s*set|monitor/i, 'desktop cpu full set intel core i5 i3'],
-    [/පෙන්|pen\s*drive|flash|memory|sd\s*card/i, 'pen drive memory card gb'],
-    [/ටෝච්|ලයිට්|light|torch|flash\s*light/i, 'flash light'],
-    [/හෝල්ඩර්|mount|stand|holder|case|cover/i, 'mount holder stand case'],
-  ];
-
-  let expanded = q;
-  for (const [rx, add] of synonymMap) {
-    if (rx.test(q)) expanded += ' ' + add;
+  // Build compact category overview so AI always knows ALL categories in store (364+ items!)
+  const catStats = {};
+  for (const p of all) {
+    const c = p.category || 'Accessories';
+    if (!catStats[c]) catStats[c] = { count: 0, min: Infinity, max: 0 };
+    catStats[c].count++;
+    const pr = Number(p.price || 0);
+    if (pr > 0 && pr < catStats[c].min) catStats[c].min = pr;
+    if (pr > catStats[c].max) catStats[c].max = pr;
   }
+  const categorySummary = Object.entries(catStats)
+    .map(([c, s]) => `- ${c}: ${s.count} items (LKR ${s.min === Infinity ? 0 : s.min.toLocaleString('en-US')} – LKR ${s.max.toLocaleString('en-US')})`)
+    .join('\n');
 
-  const tokens = expanded
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .split(/\s+/)
-    .filter((w) => w.length >= 2 && !['the', 'for', 'and', 'with', 'eka', 'ekak', 'kiyada', 'price', 'gana', 'thiyanawada', 'one', 'ona', 'mata'].includes(w));
+  const expandKeywords = (raw) => {
+    let text = String(raw || '').toLowerCase();
+    const synonymMap = [
+      // Smart Accessories & Gadgets
+      [/පවර්\s*බෑන්ක්|power\s*bank|powerbank/i, 'power bank mah'],
+      [/චාජර්|charg\w*|chager|adapter|dock/i, 'charger fast charger car charger adapter'],
+      [/කේබල්|cable|wire|type\s*c|lightning/i, 'cable data cable type c lightning'],
+      [/හෑන්ඩ්ස්ෆ්‍රී|ඉයර්බඩ්|earbud|airpod|headset|earphone|handsfree|neckband/i, 'earbud earphone handsfree airpod neckband'],
+      [/වොච්|watch|smartwatch/i, 'smart watch'],
+      [/ස්පීකර්|speaker|bluetooth|soundbar|subwoofer|home\s*theater/i, 'speaker bluetooth soundbar audio'],
+      [/පෙන්|pen\s*drive|flash|memory|sd\s*card|ssd|hdd/i, 'pen drive memory card gb ssd hdd'],
+      [/ටෝච්|ලයිට්|light|torch|flash\s*light/i, 'flash light'],
+      [/හෝල්ඩර්|mount|stand|holder|case|cover|socket|power\s*strip/i, 'mount holder stand case cover socket'],
+      [/oms|omz|onesam|xpert/i, 'oms onesam xpert'],
+      // Smart Devices & IT Hardware
+      [/කොම්පියුටර්|පීසී|\bpc\b|\bpcs\b|desktop|computer|\bcpu\b|full\s*set|monitor/i, 'desktop cpu full set intel core i5 i3 monitor'],
+      [/ලැප්ටොප්|laptop|notebook|macbook/i, 'laptop notebook'],
+      [/ෆෝන්|phone|mobile|smartphone|iphone|samsung|xiaomi|redmi|honor|vivo|oppo/i, 'mobile phone smartphone'],
+      [/ටැබ්|tablet|ipad/i, 'tablet ipad'],
+      [/ටීවී|\btv\b|smart\s*tv|google\s*tv|android\s*tv|led\s*tv/i, 'smart tv television display'],
+      [/ප්‍රින්ටර්|printer|scanner|toner|ink/i, 'printer scanner'],
+      [/සීසීටීවී|cctv|camera|security|router|wifi|network/i, 'cctv camera security router wifi'],
+      [/ප්‍රොජෙක්ටර්|projector|smart\s*board/i, 'projector smart board'],
+      [/කීබෝඩ්|මවුස්|keyboard|mouse/i, 'keyboard mouse peripherals'],
+      // Home Appliances (Refrigerators, Washing Machines, ACs, Fans, Kitchen, Garment Care, Solar)
+      [/ෆ්‍රිජ්|fridge|refrigerator|freezer|deep\s*freezer|cool\s*box/i, 'refrigerator fridge freezer'],
+      [/වොෂින්|washing|washer|dryer|laundry/i, 'washing machine washer'],
+      [/ඒසී|\bac\b|air\s*condition|inverter\s*ac|air\s*cooler/i, 'air conditioner ac inverter'],
+      [/ෆෑන්|fan|stand\s*fan|table\s*fan|ceiling\s*fan|wall\s*fan|pedestal/i, 'fan air conditioner'],
+      [/බ්ලෙන්ඩර්|blender|mixer|grinder|juicer/i, 'blender mixer kitchen'],
+      [/රයිස්\s*කුකර්|rice\s*cooker|kettle|microwave|oven|air\s*fryer|toaster|gas\s*cooker|induction|hot\s*plate/i, 'kitchen appliance cooker kettle microwave oven fryer'],
+      [/අයන්|iron|steam\s*iron|garment/i, 'iron garment care'],
+      [/වැකියුම්|vacuum|cleaner|mop/i, 'vacuum home care cleaning'],
+      [/වෝටර්|water\s*purifier|water\s*filter|dispenser|geyser|heater/i, 'water purifier dispenser'],
+      [/සෝලා|solar|\bups\b|inverter|backup\s*power/i, 'solar power backup ups inverter'],
+    ];
+    for (const [rx, add] of synonymMap) {
+      if (rx.test(text)) text += ' ' + add;
+    }
+    const stopWords = new Set(['the', 'for', 'and', 'with', 'eka', 'ekak', 'kiyada', 'price', 'prices', 'gana', 'thiyanawada', 'thiyenawada', 'one', 'ona', 'mata', 'kohomada', 'kohohmada', 'have', 'you', 'what', 'how', 'much', 'want', 'buy', 'order', 'confirm', 'karanna', 'please', 'delivery', 'puluwanda']);
+    return text
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 2 && !stopWords.has(w));
+  };
+
+  // Search LATEST message first; only use history if latest message has no product keywords (e.g. "confirm karanna")
+  let tokens = expandKeywords(latestQueryText);
+  if (tokens.length === 0 && historyFallbackText) {
+    tokens = expandKeywords(historyFallbackText);
+  }
 
   const scored = all.map((p) => {
     const hay = `${p.title} ${p.category} ${p.brand || ''}`.toLowerCase();
@@ -171,10 +220,23 @@ const searchLiveProducts = async (queryText) => {
 
   scored.sort((a, b) => b.score - a.score);
   const topMatches = scored.filter((x) => x.score > 0).slice(0, 18).map((x) => x.p);
-  if (topMatches.length >= 6) return topMatches;
+  if (topMatches.length >= 6) return { products: topMatches, categorySummary };
 
-  // Fallback: top featured mix across categories so AI always knows TECHLA's lineup
-  return [...topMatches, ...all.filter((p) => !topMatches.some((m) => m.id === p.id)).slice(0, 15 - topMatches.length)];
+  // Balanced fallback across diverse categories (PCs, Chargers, Power Banks, Cables, Earbuds, Watches)
+  const diverse = [...topMatches];
+  const seenCats = new Set(diverse.map((d) => d.category));
+  for (const p of all) {
+    if (diverse.length >= 16) break;
+    if (!seenCats.has(p.category) && !diverse.some((d) => d.id === p.id)) {
+      diverse.push(p);
+      seenCats.add(p.category);
+    }
+  }
+  for (const p of all) {
+    if (diverse.length >= 16) break;
+    if (!diverse.some((d) => d.id === p.id)) diverse.push(p);
+  }
+  return { products: diverse, categorySummary };
 };
 
 /**
@@ -228,8 +290,9 @@ const runTechlaSalesAI = async ({
   audioMimeType,
   customerPhone,
 }) => {
-  const matchedProducts = await searchLiveProducts(
-    [userMessageText, ...history.slice(-4).map((m) => m.text)].filter(Boolean).join(' ')
+  const { products: matchedProducts, categorySummary } = await searchLiveProducts(
+    userMessageText,
+    history.slice(-3).filter((m) => m.role === 'user').map((m) => m.text).join(' ')
   );
 
   const catalogLines = matchedProducts.map((p) => {
@@ -240,20 +303,25 @@ const runTechlaSalesAI = async ({
   const systemPrompt = `You are TECHLA AI — the official 24/7 WhatsApp Sales & Order Assistant for TECHLA (PVT) LTD (https://techla.lk), Sri Lanka.
 
 STORE FACTS:
-- Website: https://techla.lk (Track Order: https://techla.lk/track-order)
+- Business Scope: TECHLA (PVT) LTD sells ALL Electronics, Home Appliances (Refrigerators, Washing Machines, Air Conditioners, Fans, Smart TVs, Kitchen Appliances, Irons, Water Purifiers, Solar/Power Backup), Smart Devices (Mobile Phones, Laptops, Desktop PCs, Tablets, Printers, CCTV), Smart Accessories (Chargers, Power Banks, Cables, Earbuds, Smartwatches), AND Digital & IT Services (Websites, POS Systems, Mobile Apps, CCTV).
+- Website: https://techla.lk (Track Order: https://techla.lk/track-order | Request Any Item: https://techla.lk/#custom-order)
 - Hotline: ${storeCtx.hotline}
 - Showroom: ${storeCtx.address}
 - Island-Wide Courier: ${storeCtx.courierName} (LKR ${storeCtx.deliveryFee}, 1–3 working days across Sri Lanka)
 - Payment Methods: Cash on Delivery (COD Available), Bank Transfer (BOC / HNB), LankaQR, Koko Pay (3x 0% interest installments).
 ${waConfig.customInstructions ? `- Extra Admin Instructions: ${waConfig.customInstructions}\n` : ''}
-LIVE IN-STOCK MATCHING PRODUCTS FROM DATABASE (ALWAYS USE THESE EXACT PRICES & IDs — NEVER INVENT PRICES!):
+ALL STORE CATEGORIES IN STOCK RIGHT NOW:
+${categorySummary}
+
+TOP MATCHING IN-STOCK PRODUCTS FOR THIS QUESTION (ALWAYS USE THESE EXACT PRICES & IDs — NEVER INVENT PRICES!):
 ${catalogLines.join('\n')}
 
 RULES:
-1. Language: Reply in the EXACT same language/style the customer used!
-   - If customer speaks Sinhala voice note or Sinhala script → reply in friendly, polite, natural Sri Lankan Sinhala (e.g., "ඔව් අයියේ/මල්ලි/සර්...", concise and helpful).
-   - If customer writes Singlish (e.g. "meka kiyada") → reply in friendly natural Singlish!
-   - If customer writes English → reply in clean friendly English.
+0. ALL ELECTRONICS & HOME APPLIANCES COVERAGE: If a customer asks for ANY home appliance or electronic item (e.g. Refrigerator, Washing Machine, AC, Fan, Smart TV, Blender, Rice Cooker, Phone, Laptop, etc.) that is NOT currently listed in "TOP MATCHING IN-STOCK PRODUCTS" above, NEVER invent a price and NEVER say we don't sell it! Instead, warmly tell them that TECHLA supplies all branded home appliances & electronics with Direct Authorized Agent Warranty, and ask for their preferred brand/model/budget (or direct them to https://techla.lk/#custom-order) so our sourcing team can immediately quote the lowest price!
+1. STRICT LANGUAGE SWITCHING: ALWAYS match the language of the LATEST customer message ONLY — NEVER stay stuck in the language of earlier messages in conversation history!
+   - If the LATEST message is pure English (e.g. "How much is the i5 PC?", "Do you have power banks?") → reply in 100% clean, polite **English** (and write "voiceText" in clean English too, NO Singlish words like "aiye" or "thiyenawa"!).
+   - If the LATEST message is Sinhala script (සිංහල) or a Sinhala voice note → reply in natural polite **Sinhala script (සිංහල)** (both "replyText" and "voiceText" in Sinhala).
+   - If the LATEST message is Singlish (Romanized Sinhala like "pc price kohomada?", "delivery puluwanda?") → reply in friendly natural **Singlish** ("replyText") and write "voiceText" in natural spoken **Sinhala Unicode (සිංහල)** so the Sri Lankan neural voice pronounces it cleanly!
 2. Keep replies short, warm, and WhatsApp-friendly (2–5 lines max). Always quote the exact product price + delivery fee (LKR ${storeCtx.deliveryFee}) when asked about delivery.
 3. ORDER CONFIRMATION FLOW:
    - Before setting "createOrder", you MUST have: (a) Exact productId from the list above, (b) Customer's Full Name, (c) Delivery Address / City, (d) Customer's explicit confirmation (e.g. "confirm karanna", "ok order danna", "yes confirm").
@@ -264,8 +332,8 @@ RULES:
 5. ALWAYS respond ONLY with valid raw JSON (no markdown fences):
 {
   "transcript": "optional short transcript if audio was provided, else empty string",
-  "replyText": "your WhatsApp reply to the customer",
-  "voiceText": "short 1-2 sentence spoken version of replyText in Sinhala/English without emojis or URLs (for optional voice note reply)",
+  "replyText": "your WhatsApp text reply (use friendly natural Singlish if customer wrote Singlish, Sinhala if Sinhala, English if English)",
+  "voiceText": "short 1-2 sentence natural spoken version for Voice Note. CRITICAL: If customer used Sinhala OR Singlish, ALWAYS write voiceText in natural spoken Sinhala Unicode script (සිංහල) — NEVER Romanized Singlish letters! Write tech words phonetically in Sinhala (e.g. ටෙක්ලා, පවර් බෑන්ක්, කෝර් අයි ෆයිව්, රුපියල්, ඩෙලිවරි) with NO emojis or URLs so the Sri Lankan neural voice pronounces every word naturally! Only use English in voiceText if customer wrote pure English.",
   "needsHuman": false,
   "createOrder": null
 }
@@ -455,22 +523,50 @@ const downloadWhatsAppMedia = async (waConfig, mediaId) => {
 };
 
 /**
- * Optional Free Sinhala/English Voice Note Reply via Google TTS -> Meta Media Upload
+ * 100% Free Sri Lankan Neural Voice Note Reply (Microsoft Edge Neural si-LK-ThiliniNeural -> Meta Media Upload)
+ * Automatically falls back to Google TTS if msedge-tts is not installed yet on the server.
  */
-const sendWhatsAppVoiceNote = async (waConfig, toPhone, spokenText) => {
-  try {
-    const clean = String(spokenText || '').replace(/[*_~`#]/g, '').trim().slice(0, 190);
-    if (!clean || !waConfig.phoneNumberId || !waConfig.accessToken) return false;
-    const isSinhala = /[\u0D80-\u0DFF]/.test(clean);
-    const tl = isSinhala ? 'si' : 'en';
+const synthesizeVoiceMp3 = async (text) => {
+  const clean = String(text || '').replace(/[*_~`#]/g, '').replace(/https?:\/\/\S+/g, '').trim().slice(0, 320);
+  if (!clean) return null;
+  const isSinhala = /[\u0D80-\u0DFF]/.test(clean);
 
+  // Primary: Microsoft Edge Neural Voice (100% FREE, natural Sri Lankan accent!)
+  if (MsEdgeTTS && OUTPUT_FORMAT) {
+    try {
+      const tts = new MsEdgeTTS();
+      const voiceName = isSinhala ? 'si-LK-ThiliniNeural' : 'en-US-AriaNeural';
+      await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+      const { audioStream } = tts.toStream(clean);
+      const chunks = [];
+      for await (const chunk of audioStream) chunks.push(chunk);
+      const buf = Buffer.concat(chunks);
+      if (buf.length > 500) return buf;
+    } catch (e) {
+      console.warn('[WhatsApp AI] Edge Neural TTS fallback:', e.message);
+    }
+  }
+
+  // Fallback: Google TTS
+  try {
+    const tl = isSinhala ? 'si' : 'en';
     const ttsRes = await fetch(
-      `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${tl}&q=${encodeURIComponent(clean)}`,
+      `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${tl}&q=${encodeURIComponent(clean.slice(0, 190))}`,
       { headers: { 'User-Agent': 'Mozilla/5.0' } }
     );
-    if (!ttsRes.ok) return false;
-    const mp3Buf = Buffer.from(await ttsRes.arrayBuffer());
-    if (mp3Buf.length < 500) return false;
+    if (!ttsRes.ok) return null;
+    const buf = Buffer.from(await ttsRes.arrayBuffer());
+    return buf.length > 500 ? buf : null;
+  } catch {
+    return null;
+  }
+};
+
+const sendWhatsAppVoiceNote = async (waConfig, toPhone, spokenText) => {
+  try {
+    if (!waConfig.phoneNumberId || !waConfig.accessToken) return false;
+    const mp3Buf = await synthesizeVoiceMp3(spokenText);
+    if (!mp3Buf) return false;
 
     const form = new FormData();
     form.append('messaging_product', 'whatsapp');
@@ -554,6 +650,10 @@ exports.receiveWebhook = async (req, res) => {
     }
 
     const fromPhone = String(msg.from).trim();
+    const incomingPhoneNumberId = String(value?.metadata?.phone_number_id || '').trim();
+    const effectiveWaConfig = incomingPhoneNumberId
+      ? { ...waConfig, phoneNumberId: incomingPhoneNumberId }
+      : waConfig;
     const contactName = value?.contacts?.[0]?.profile?.name || 'WhatsApp Customer';
     const msgType = msg.type;
 
@@ -564,12 +664,12 @@ exports.receiveWebhook = async (req, res) => {
     if (msgType === 'text') {
       userMessageText = String(msg.text?.body || '').trim();
     } else if (msgType === 'audio' && msg.audio?.id) {
-      const media = await downloadWhatsAppMedia(waConfig, msg.audio.id);
+      const media = await downloadWhatsAppMedia(effectiveWaConfig, msg.audio.id);
       if (media) {
         audioBase64 = media.base64;
         audioMimeType = media.mimeType;
       } else {
-        await sendWhatsAppText(waConfig, fromPhone, 'Sorry, voice note eka download karanna bari una. Poddak text ekakin ewanna puluwanda?');
+        await sendWhatsAppText(effectiveWaConfig, fromPhone, 'Sorry, voice note eka download karanna bari una. Poddak text ekakin ewanna puluwanda?');
         return;
       }
     } else if (msgType === 'interactive') {
@@ -623,10 +723,10 @@ exports.receiveWebhook = async (req, res) => {
       }
     }
 
-    // Send WhatsApp reply (text + optional Sinhala/English voice note!)
-    await sendWhatsAppText(waConfig, fromPhone, finalReplyText);
+    // Send WhatsApp reply from the EXACT TECHLA number that received the customer's message!
+    await sendWhatsAppText(effectiveWaConfig, fromPhone, finalReplyText);
     if (waConfig.voiceReplyEnabled && (aiRes.voiceText || aiRes.replyText)) {
-      await sendWhatsAppVoiceNote(waConfig, fromPhone, aiRes.voiceText || aiRes.replyText);
+      await sendWhatsAppVoiceNote(effectiveWaConfig, fromPhone, aiRes.voiceText || aiRes.replyText);
     }
 
     const now = new Date().toISOString();
