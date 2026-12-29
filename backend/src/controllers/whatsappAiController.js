@@ -756,8 +756,15 @@ exports.verifyWebhook = async (req, res) => {
  * Meta WhatsApp Cloud API Incoming Message Webhook (POST /api/whatsapp/webhook)
  */
 exports.receiveWebhook = async (req, res) => {
-  // Always ACK 200 quickly to Meta so it never retries endlessly
-  res.sendStatus(200);
+  // Keep cPanel Phusion Passenger worker alive while processing (Meta allows up to 15s; safety ACK at 12s)
+  let acked = false;
+  const sendAck = () => {
+    if (!acked && !res.headersSent) {
+      acked = true;
+      res.sendStatus(200);
+    }
+  };
+  const safetyTimer = setTimeout(sendAck, 12000);
 
   try {
     const body = req.body || {};
@@ -937,9 +944,6 @@ exports.receiveWebhook = async (req, res) => {
         `TECHLA (PVT) LTD — Official LankaQR\nOrder ${createdOrderInfo.shortId} • Total: LKR ${Number(createdOrderInfo.order.totalAmount || 0).toLocaleString('en-US')}\nScan with any Sri Lankan Bank App & reply with your payment screenshot here!`
       );
     }
-    if (waConfig.voiceReplyEnabled && (aiRes.voiceText || aiRes.replyText)) {
-      await sendWhatsAppVoiceNote(effectiveWaConfig, fromPhone, aiRes.voiceText || aiRes.replyText);
-    }
 
     const now = new Date().toISOString();
     session.customerName = contactName;
@@ -949,11 +953,18 @@ exports.receiveWebhook = async (req, res) => {
       { role: 'ai', text: finalReplyText, at: now, orderId: createdOrderInfo?.shortId || null }
     );
 
-    // Move active session to top
+    // Save session BEFORE optional voice note so DB is always updated even if TTS times out
     const reordered = [session, ...sessions.filter((s) => s.phone !== fromPhone)];
     await saveSessions(reordered);
+
+    if (waConfig.voiceReplyEnabled && (aiRes.voiceText || aiRes.replyText)) {
+      await sendWhatsAppVoiceNote(effectiveWaConfig, fromPhone, aiRes.voiceText || aiRes.replyText);
+    }
   } catch (err) {
     console.error('[WhatsApp AI] Webhook processing error:', err);
+  } finally {
+    clearTimeout(safetyTimer);
+    sendAck();
   }
 };
 
