@@ -1010,9 +1010,150 @@ exports.receiveWebhook = async (req, res) => {
         const last9 = fromPhone.replace(/\D/g, '').slice(-9);
         const imgCaption = String(msg.image?.caption || '').trim();
         const captionIdMatch = imgCaption.match(/#?([a-f0-9]{6,8})\b/i);
+        const storeCtx = await getStoreContext(waConfig);
 
+        // CASE A: Customer has a PENDING PREPAID ORDER waiting for payment slip (Bank / LankaQR on WhatsApp)
+        if (existingSession?.pendingPrepaidOrder && !captionIdMatch) {
+          const pending = existingSession.pendingPrepaidOrder;
+          const virtualOrder = {
+            totalAmount: pending.totalAmount,
+            customerName: pending.customerName,
+            customerPhone: pending.customerPhone,
+            shippingAddress: pending.deliveryAddress,
+          };
+
+          const slipCheck = await verifyPaymentSlipWithAI(
+            apiKey,
+            slipMedia.base64,
+            slipMedia.mimeType,
+            virtualOrder,
+            storeCtx
+          );
+
+          // Block fake / non-receipt images BEFORE creating any Order in DB!
+          if (slipCheck.verdict === 'FAKE_OR_NOT_RECEIPT') {
+            await sendWhatsAppText(
+              effectiveWaConfig,
+              fromPhone,
+              `⚠️ Ewapu image eka valid bank transfer / LankaQR payment receipt ekak widiyata penne na (${slipCheck.reason}).\n\nOrder eka confirm karanna *LKR ${Number(pending.totalAmount || 0).toLocaleString('en-US')}* gewapu clear payment receipt screenshot ekak ewanna!`
+            );
+            return;
+          }
+
+          // Slip passed AI check -> NOW create the REAL Order in PostgreSQL!
+          const created = await createConfirmedOrderFromAI(pending, storeCtx, fromPhone);
+          if (created) {
+            const slipDataUrl = `data:${slipMedia.mimeType || 'image/jpeg'};base64,${slipMedia.base64}`;
+            const receiptValue =
+              slipDataUrl.length <= 600000
+                ? slipDataUrl
+                : `WhatsApp Slip Uploaded (${new Date().toLocaleString('en-LK', { timeZone: 'Asia/Colombo' })})`;
+
+            const nextPaymentStatus = slipCheck.verdict === 'LIKELY_GENUINE' ? 'ai_verified_slip' : 'slip_flagged';
+            const aiNoteTag = `AI Slip: ${slipCheck.verdict}${slipCheck.detectedAmount ? ` (LKR ${slipCheck.detectedAmount})` : ''}${slipCheck.detectedRefNo ? ` Ref:${slipCheck.detectedRefNo}` : ''} — ${slipCheck.reason}`;
+
+            await prisma.order.update({
+              where: { id: created.order.id },
+              data: {
+                paymentReceipt: receiptValue,
+                paymentStatus: nextPaymentStatus,
+                notes: `${created.order.notes || ''} | ${aiNoteTag}`.replace(/^\s*\|\s*/, '').slice(0, 900),
+              },
+            });
+
+            // Clear pendingPrepaidOrder & store confirmed order ID in session
+            existingSession.pendingPrepaidOrder = null;
+            existingSession.lastOrderId = created.shortId;
+            existingSession.lastOrderFullId = created.order.id;
+            existingSession.updatedAt = new Date().toISOString();
+            await saveSessions(sessions);
+
+            // 1. Send Branded TECHLA Logo + Order Confirmed Receipt + Track ID to Customer!
+            const customerConfirmedCaption = [
+              `✅ *Payment Verified & Order Confirmed — TECHLA (PVT) LTD*`,
+              `📦 *Order Track Number:* *${created.shortId}*`,
+              slipCheck.detectedRefNo ? `🔢 Bank Ref: *${slipCheck.detectedRefNo}*` : null,
+              ``,
+              `🛒 ${pending.quantity || 1}× ${created.product.title} — LKR ${(Number(created.product.price) * (pending.quantity || 1)).toLocaleString('en-US')}`,
+              `🚚 Delivery (${storeCtx.courierName}) — LKR ${Number(created.deliveryFee || 0).toLocaleString('en-US')}`,
+              `💰 *Total Paid: LKR ${Number(created.order.totalAmount || 0).toLocaleString('en-US')}*`,
+              ``,
+              `👤 ${created.order.customerName} | 📞 ${created.order.customerPhone}`,
+              `📍 ${created.order.shippingAddress}`,
+              `💳 Payment: ${created.paymentMethod === 'lankaqr' ? 'LANKAQR (SLIP ATTACHED)' : 'BANK TRANSFER (SLIP ATTACHED)'}`,
+              ``,
+              `🔎 *Track Order Live:* https://techla.lk/track-order`,
+            ].filter(Boolean).join('\n');
+
+            const sentCard = await sendWhatsAppImage(effectiveWaConfig, fromPhone, 'https://techla.lk/logo.png', customerConfirmedCaption);
+            if (!sentCard) await sendWhatsAppText(effectiveWaConfig, fromPhone, customerConfirmedCaption);
+
+            // 2. Forward Slip Photo + Full Order Details + AI Verdict to BOTH Admin Numbers (0768427412 & 0756404100) + Telegram!
+            const verdictBadge =
+              slipCheck.verdict === 'LIKELY_GENUINE'
+                ? '✅ AI CHECK: LIKELY GENUINE'
+                : '⚠️ AI CHECK: SUSPICIOUS — VERIFY IN BANK APP';
+
+            const adminSlipCaption = [
+              `🧾 *NEW PAID ORDER CONFIRMED — ${created.shortId}*`,
+              `${verdictBadge}`,
+              `📝 ${slipCheck.reason}`,
+              ``,
+              `💰 Expected: *LKR ${Number(created.order.totalAmount || 0).toLocaleString('en-US')}*${slipCheck.detectedAmount !== null ? ` | On Slip: *LKR ${Number(slipCheck.detectedAmount).toLocaleString('en-US')}*` : ''}`,
+              slipCheck.detectedBank ? `🏦 Bank/App: ${slipCheck.detectedBank}` : null,
+              slipCheck.detectedRefNo ? `🔢 Ref No: ${slipCheck.detectedRefNo}` : null,
+              slipCheck.detectedRecipient ? `🏷️ Recipient: ${slipCheck.detectedRecipient}` : null,
+              ``,
+              `📦 Item: ${pending.quantity || 1}× ${created.product.title}`,
+              `👤 Customer: ${created.order.customerName}`,
+              `📞 Phone: ${created.order.customerPhone}`,
+              `📍 Address: ${created.order.shippingAddress}`,
+              `💳 Method: ${String(created.order.paymentMethod || '').toUpperCase()}`,
+              ``,
+              `🔗 Admin Orders: https://techla.lk/admin`,
+              `🔎 Track Link: https://techla.lk/track-order`,
+            ].filter(Boolean).join('\n');
+
+            const slipBuffer = Buffer.from(slipMedia.base64, 'base64');
+            const adminPhones = Array.isArray(waConfig.adminForwardPhones) && waConfig.adminForwardPhones.length > 0
+              ? waConfig.adminForwardPhones
+              : ['94768427412', '94756404100'];
+
+            for (const adminNum of adminPhones) {
+              const cleanAdmin = String(adminNum || '').replace(/\D/g, '');
+              if (!cleanAdmin) continue;
+              const sentImg = await sendWhatsAppImageBuffer(effectiveWaConfig, cleanAdmin, slipBuffer, slipMedia.mimeType, adminSlipCaption);
+              if (!sentImg) await sendWhatsAppText(effectiveWaConfig, cleanAdmin, adminSlipCaption).catch(() => {});
+            }
+
+            if (waConfig.notifyTelegramOnOrder) {
+              try {
+                const rec = await prisma.category.findUnique({ where: { slug: TWO_FA_CONFIG_SLUG } });
+                const botToken = String(rec?.columns?.telegramBotToken || '').trim();
+                const phones = Array.isArray(rec?.columns?.adminPhones) ? rec.columns.adminPhones : [];
+                for (const entry of phones) {
+                  const chatId = String(entry?.telegramChatId || entry?.callMeBotKey || '').trim();
+                  if (!/^-?\d{5,20}$/.test(chatId) || !botToken) continue;
+                  const tgForm = new FormData();
+                  tgForm.append('chat_id', chatId);
+                  tgForm.append('caption', adminSlipCaption.replace(/\*/g, '').slice(0, 1000));
+                  tgForm.append('photo', new Blob([slipBuffer], { type: slipMedia.mimeType || 'image/jpeg' }), 'slip.jpg');
+                  await fetch(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendPhoto`, {
+                    method: 'POST',
+                    body: tgForm,
+                    signal: AbortSignal.timeout(8000),
+                  }).catch(() => {});
+                }
+              } catch {
+                // ignore
+              }
+            }
+            return;
+          }
+        }
+
+        // CASE B: Existing Website Order (or already-placed order) — attach slip directly to existing Order!
         let targetOrder = null;
-        // 1. Check if customer included Order ID in slip caption (works for website & WhatsApp orders even from a different phone!)
         if (captionIdMatch) {
           targetOrder = await prisma.order.findFirst({
             where: { id: { startsWith: captionIdMatch[1].toLowerCase() } },
@@ -1020,14 +1161,12 @@ exports.receiveWebhook = async (req, res) => {
             orderBy: { createdAt: 'desc' },
           });
         }
-        // 2. Check latest order in this WhatsApp AI session
         if (!targetOrder && existingSession?.lastOrderFullId) {
           targetOrder = await prisma.order.findUnique({
             where: { id: existingSession.lastOrderFullId },
             include: { items: true },
           });
         }
-        // 3. Match latest website or WhatsApp order by customer's phone number (last 9 digits)
         if (!targetOrder && last9.length >= 9) {
           const recentOrders = await prisma.order.findMany({
             orderBy: { createdAt: 'desc' },
@@ -1040,7 +1179,6 @@ exports.receiveWebhook = async (req, res) => {
         }
 
         if (targetOrder) {
-          const storeCtx = await getStoreContext(waConfig);
           const slipCheck = await verifyPaymentSlipWithAI(
             apiKey,
             slipMedia.base64,
@@ -1214,22 +1352,90 @@ exports.receiveWebhook = async (req, res) => {
 
     let finalReplyText = aiRes.replyText;
     let createdOrderInfo = null;
+    let awaitingPaymentSlipMethod = null; // 'bank' | 'lankaqr'
+    let awaitingPaymentTotal = 0;
 
     if (aiRes.createOrder && (aiRes.createOrder.productId || aiRes.createOrder.productTitle)) {
-      createdOrderInfo = await createConfirmedOrderFromAI(aiRes.createOrder, storeCtx, fromPhone);
-      if (createdOrderInfo) {
-        finalReplyText = `${aiRes.replyText}\n\n${createdOrderInfo.receiptText}`;
-        session.lastOrderId = createdOrderInfo.shortId;
-        session.lastOrderFullId = createdOrderInfo.order.id;
-        if (waConfig.notifyTelegramOnOrder) {
-          notifyTelegramAdmins(createdOrderInfo.order, createdOrderInfo.product.title, createdOrderInfo.deliveryFee);
+      const chosenPm = String(aiRes.createOrder.paymentMethod || 'cod').toLowerCase();
+
+      if (chosenPm === 'bank' || chosenPm === 'lankaqr') {
+        // PREPAID PAYMENT-FIRST GATE: Do NOT create DB order until customer actually pays & sends valid receipt!
+        let prod = null;
+        if (aiRes.createOrder.productId) {
+          prod = await prisma.product.findUnique({
+            where: { id: String(aiRes.createOrder.productId).trim() },
+            select: { id: true, title: true, price: true },
+          });
+        }
+        if (!prod && aiRes.createOrder.productTitle) {
+          prod = await prisma.product.findFirst({
+            where: { inStock: true, title: { contains: String(aiRes.createOrder.productTitle).slice(0, 35), mode: 'insensitive' } },
+            select: { id: true, title: true, price: true },
+          });
+        }
+
+        if (prod) {
+          const qty = Math.max(1, Math.min(20, parseInt(aiRes.createOrder.quantity, 10) || 1));
+          const itemSubtotal = Number(prod.price || 0) * qty;
+          const totalAmount = itemSubtotal + Number(storeCtx.deliveryFee || 0);
+          awaitingPaymentSlipMethod = chosenPm;
+          awaitingPaymentTotal = totalAmount;
+
+          session.pendingPrepaidOrder = {
+            productId: prod.id,
+            productTitle: prod.title,
+            quantity: qty,
+            customerName: String(aiRes.createOrder.customerName || contactName || 'WhatsApp Customer').trim(),
+            customerPhone: String(aiRes.createOrder.customerPhone || fromPhone).trim(),
+            deliveryAddress: String(aiRes.createOrder.deliveryAddress || 'Sri Lanka').trim(),
+            paymentMethod: chosenPm,
+            totalAmount,
+          };
+
+          if (chosenPm === 'bank') {
+            const bankLines = (storeCtx.bankAccounts || []).map(
+              (b) => `🏦 *${b.bankName}*\n   Acc No: \`${b.accountNumber}\`\n   Name: ${b.accountName}${b.branchName ? `\n   Branch: ${b.branchName}` : ''}`
+            );
+            finalReplyText = [
+              `📋 *Order Summary (Waiting for Payment Slip)*`,
+              `📦 ${qty}× ${prod.title} — LKR ${itemSubtotal.toLocaleString('en-US')}`,
+              `🚚 Delivery (${storeCtx.courierName}) — LKR ${Number(storeCtx.deliveryFee || 0).toLocaleString('en-US')}`,
+              `💰 *Total Payable: LKR ${totalAmount.toLocaleString('en-US')}*`,
+              ``,
+              `💳 *Official Bank Transfer Details:*`,
+              ...bankLines,
+              ``,
+              `📸 Transfer karala *Bank Slip / Screenshot* eka me chat ekatama ewanna — receipt eka verify karapu gaman oyage order eka confirm karala *Order Track Number* eka ewannam!`,
+            ].join('\n');
+          } else {
+            finalReplyText = [
+              `📋 *Order Summary (Waiting for LankaQR Payment)*`,
+              `📦 ${qty}× ${prod.title} — LKR ${itemSubtotal.toLocaleString('en-US')}`,
+              `🚚 Delivery (${storeCtx.courierName}) — LKR ${Number(storeCtx.deliveryFee || 0).toLocaleString('en-US')}`,
+              `💰 *Total Payable: LKR ${totalAmount.toLocaleString('en-US')}*`,
+              ``,
+              `📱 Yata thiyana *TECHLA Official LankaQR* eka scan karala *LKR ${totalAmount.toLocaleString('en-US')}* gewala *Payment Screenshot* eka me chat ekatama ewanna — receipt eka verify karapu gaman oyage order eka confirm karala *Order Track Number* eka ewannam!`,
+            ].join('\n');
+          }
+        }
+      } else {
+        // COD (or Koko) -> Confirm & save Order immediately!
+        createdOrderInfo = await createConfirmedOrderFromAI(aiRes.createOrder, storeCtx, fromPhone);
+        if (createdOrderInfo) {
+          finalReplyText = `${aiRes.replyText}\n\n${createdOrderInfo.receiptText}`;
+          session.lastOrderId = createdOrderInfo.shortId;
+          session.lastOrderFullId = createdOrderInfo.order.id;
+          session.pendingPrepaidOrder = null;
+          if (waConfig.notifyTelegramOnOrder) {
+            notifyTelegramAdmins(createdOrderInfo.order, createdOrderInfo.product.title, createdOrderInfo.deliveryFee);
+          }
         }
       }
     }
 
     // Send WhatsApp reply from the EXACT TECHLA number that received the customer's message!
     if (createdOrderInfo) {
-      // Send Branded TECHLA Logo Image WITH the Order Confirmed Receipt as caption (fallback to text if image fails)
+      // Send Branded TECHLA Logo Image WITH the Order Confirmed Receipt as caption
       const sentLogoCard = await sendWhatsAppImage(
         effectiveWaConfig,
         fromPhone,
@@ -1239,18 +1445,26 @@ exports.receiveWebhook = async (req, res) => {
       if (!sentLogoCard) {
         await sendWhatsAppText(effectiveWaConfig, fromPhone, finalReplyText);
       }
-
-      // If customer selected LankaQR, immediately send the Official TECHLA LankaQR image right below!
-      if (createdOrderInfo.paymentMethod === 'lankaqr') {
+    } else if (awaitingPaymentSlipMethod === 'lankaqr') {
+      // Send Summary + Official LankaQR image immediately (Order NOT placed in DB until slip is verified!)
+      await sendWhatsAppText(effectiveWaConfig, fromPhone, finalReplyText);
+      await sendWhatsAppImage(
+        effectiveWaConfig,
+        fromPhone,
+        'https://techla.lk/lanka-qr.jpg',
+        `TECHLA (PVT) LTD — Official LankaQR\nTotal Payable: LKR ${awaitingPaymentTotal.toLocaleString('en-US')}\nScan with any SL Bank App & send your payment screenshot here to confirm your order!`
+      );
+    } else {
+      await sendWhatsAppText(effectiveWaConfig, fromPhone, finalReplyText);
+      // If customer explicitly asks for the QR code in a follow-up message (e.g. "payment karanna qr eka danna"), send the Official LankaQR image!
+      if (/\bqr\b|lanka\s*qr/i.test(userMessageText)) {
         await sendWhatsAppImage(
           effectiveWaConfig,
           fromPhone,
           'https://techla.lk/lanka-qr.jpg',
-          `TECHLA (PVT) LTD — Official LankaQR\nOrder ${createdOrderInfo.shortId} • Total: LKR ${Number(createdOrderInfo.order.totalAmount || 0).toLocaleString('en-US')}\nScan with any Sri Lankan Bank App & reply with your payment screenshot here!`
+          `TECHLA (PVT) LTD — Official LankaQR${session.lastOrderId ? ` (Order ${session.lastOrderId})` : ''}\nScan with any Sri Lankan Bank App & reply with your payment screenshot here!`
         );
       }
-    } else {
-      await sendWhatsAppText(effectiveWaConfig, fromPhone, finalReplyText);
     }
 
     const now = new Date().toISOString();
