@@ -191,7 +191,7 @@ const searchLiveProducts = async (latestQueryText, historyFallbackText = '') => 
       // Smart Accessories & Gadgets
       [/පවර්\s*බෑන්ක්|power\s*bank|powerbank/i, 'power bank mah'],
       [/චාජර්|charg\w*|chager|adapter|dock/i, 'charger fast charger car charger adapter'],
-      [/කේබල්|cable|wire|type\s*c|lightning/i, 'cable data cable type c lightning'],
+      [/කේබල්|cabl\w*|cale\w*|wire|type\s*c|lightning/i, 'cable data cable type c lightning'],
       [/හෑන්ඩ්ස්ෆ්‍රී|ඉයර්බඩ්|earbud|airpod|headset|earphone|handsfree|neckband/i, 'earbud earphone handsfree airpod neckband'],
       [/වොච්|watch|smartwatch/i, 'smart watch'],
       [/ස්පීකර්|speaker|bluetooth|soundbar|subwoofer|home\s*theater/i, 'speaker bluetooth soundbar audio'],
@@ -407,10 +407,15 @@ When creating an order, set "createOrder" to:
     userParts.push({ text: `NEW CUSTOMER MESSAGE:\n${userMessageText}` });
   }
 
-  const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash'];
+  const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
   let lastErr = 'Gemini API unavailable';
 
-  for (const model of modelsToTry) {
+  for (let i = 0; i < modelsToTry.length; i++) {
+    const model = modelsToTry[i];
+    if (i === 1) {
+      // Brief pause before retrying primary model on transient 429/503
+      await new Promise((r) => setTimeout(r, 1200));
+    }
     try {
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -426,6 +431,7 @@ When creating an order, set "createOrder" to:
               responseMimeType: 'application/json',
             },
           }),
+          signal: AbortSignal.timeout(8000),
         }
       );
       const data = await res.json();
