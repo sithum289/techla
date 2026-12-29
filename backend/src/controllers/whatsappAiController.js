@@ -323,7 +323,7 @@ const runTechlaSalesAI = async ({
 }) => {
   const { products: matchedProducts, categorySummary } = await searchLiveProducts(
     userMessageText,
-    history.slice(-6).map((m) => m.text).join(' ')
+    history.map((m) => m.text).join(' ')
   );
 
   const catalogLines = matchedProducts.map((p) => {
@@ -361,6 +361,7 @@ RULES:
    - Phone number defaults to "${customerPhone || ''}" if not typed in the message.
    - Map "paymentMethod" in "createOrder" to one of: "cod", "bank", "lankaqr", "koko".
    - Always include BOTH "productId" (exact UUID from the list above) AND "productTitle" inside "createOrder".
+   - CRITICAL ANTI-HALLUCINATION RULE: NEVER tell the customer "order confirmed" or "order eka confirm kala" in "replyText" UNLESS you ALSO set "createOrder" to a non-null JSON object in the SAME response! If you set "createOrder": null, NO order is saved in the database!
    - NOTE: When you set "createOrder" with "bank", our system AUTOMATICALLY attaches the Bank Accounts; when "lankaqr", our system AUTOMATICALLY sends the official LankaQR image right in WhatsApp and asks them to send their payment slip photo here!
 4. If customer sends a voice note, first briefly understand what they said and include a short "transcript" of their voice message in the JSON.
 5. ALWAYS respond ONLY with valid raw JSON (no markdown fences):
@@ -458,18 +459,38 @@ const createConfirmedOrderFromAI = async (orderReq, storeCtx, fallbackPhone) => 
   let prod = null;
   if (orderReq.productId) {
     prod = await prisma.product.findUnique({
-      where: { id: String(orderReq.productId) },
+      where: { id: String(orderReq.productId).trim() },
       select: { id: true, title: true, price: true, stock: true },
     });
   }
   if (!prod && orderReq.productTitle) {
+    const cleanT = String(orderReq.productTitle).trim();
     prod = await prisma.product.findFirst({
       where: {
         inStock: true,
-        title: { contains: String(orderReq.productTitle).slice(0, 40), mode: 'insensitive' },
+        title: { contains: cleanT.slice(0, 35), mode: 'insensitive' },
       },
       select: { id: true, title: true, price: true, stock: true },
     });
+    // Fuzzy keyword fallback if exact substring didn't match (e.g. "8GB Pen Drive" vs "8GB PEN DRIVE OMS")
+    if (!prod) {
+      const kws = cleanT.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
+      if (kws.length > 0) {
+        const candidates = await prisma.product.findMany({
+          where: { inStock: true },
+          select: { id: true, title: true, price: true, stock: true },
+        });
+        let best = null;
+        let bestScore = 0;
+        for (const c of candidates) {
+          const hay = c.title.toLowerCase();
+          let s = 0;
+          for (const k of kws) if (hay.includes(k)) s++;
+          if (s > bestScore) { bestScore = s; best = c; }
+        }
+        if (best && bestScore >= 2) prod = best;
+      }
+    }
   }
   if (!prod) return null;
 
@@ -892,7 +913,7 @@ exports.receiveWebhook = async (req, res) => {
     let finalReplyText = aiRes.replyText;
     let createdOrderInfo = null;
 
-    if (aiRes.createOrder && aiRes.createOrder.productId) {
+    if (aiRes.createOrder && (aiRes.createOrder.productId || aiRes.createOrder.productTitle)) {
       createdOrderInfo = await createConfirmedOrderFromAI(aiRes.createOrder, storeCtx, fromPhone);
       if (createdOrderInfo) {
         finalReplyText = `${aiRes.replyText}\n\n${createdOrderInfo.receiptText}`;
