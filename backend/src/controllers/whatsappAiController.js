@@ -531,19 +531,32 @@ const synthesizeVoiceMp3 = async (text) => {
   if (!clean) return null;
   const isSinhala = /[\u0D80-\u0DFF]/.test(clean);
 
-  // Primary: Microsoft Edge Neural Voice (100% FREE, natural Sri Lankan accent!)
+  // Primary: Microsoft Edge Neural Male Voice (100% FREE, natural Sri Lankan Male: si-LK-SameeraNeural)
   if (MsEdgeTTS && OUTPUT_FORMAT) {
+    let tts = null;
     try {
-      const tts = new MsEdgeTTS();
+      tts = new MsEdgeTTS();
       const voiceName = isSinhala ? 'si-LK-SameeraNeural' : 'en-US-GuyNeural';
-      await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+      await Promise.race([
+        (async () => {
+          await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+        })(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Edge TTS metadata timeout')), 6000)),
+      ]);
       const { audioStream } = tts.toStream(clean);
       const chunks = [];
-      for await (const chunk of audioStream) chunks.push(chunk);
+      await Promise.race([
+        (async () => {
+          for await (const chunk of audioStream) chunks.push(chunk);
+        })(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Edge TTS stream timeout')), 8000)),
+      ]);
       const buf = Buffer.concat(chunks);
       if (buf.length > 500) return buf;
     } catch (e) {
       console.warn('[WhatsApp AI] Edge Neural TTS fallback:', e.message);
+    } finally {
+      try { if (tts && typeof tts.close === 'function') tts.close(); } catch {}
     }
   }
 
