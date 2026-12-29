@@ -14,6 +14,7 @@ const WA_SESSIONS_SLUG = 'system-whatsapp-ai-sessions';
 const MARKETING_CONFIG_SLUG = 'system-marketing-config';
 const TWO_FA_CONFIG_SLUG = 'system-admin-2fa-config';
 const CHECKOUT_CONFIG_SLUG = 'system-checkout-config';
+const BANK_ACCOUNTS_SLUG = 'system-bank-accounts';
 
 const DEFAULT_WA_CONFIG = {
   enabled: false,
@@ -97,6 +98,8 @@ const getStoreContext = async (waConfig) => {
   let address = 'No. 13/6, Nugapitiya, Matale';
   let deliveryFee = Number(waConfig.defaultDeliveryFee || 500);
   let courierName = waConfig.courierName || 'Pronto Lanka';
+  let paymentOptions = { cod: true, bank: true, koko: false, helapay: true };
+  let bankAccounts = [];
 
   try {
     const settings = await prisma.siteSetting.findFirst();
@@ -108,6 +111,9 @@ const getStoreContext = async (waConfig) => {
 
   try {
     const chk = await prisma.category.findUnique({ where: { slug: CHECKOUT_CONFIG_SLUG } });
+    if (chk?.columns?.paymentOptions) {
+      paymentOptions = { ...paymentOptions, ...chk.columns.paymentOptions };
+    }
     const couriers = chk?.columns?.deliverySettings?.couriers;
     if (Array.isArray(couriers)) {
       const active = couriers.find((c) => c && c.enabled !== false);
@@ -120,7 +126,29 @@ const getStoreContext = async (waConfig) => {
     // ignore
   }
 
-  return { hotline, address, deliveryFee, courierName };
+  try {
+    const bankRec = await prisma.category.findUnique({ where: { slug: BANK_ACCOUNTS_SLUG } });
+    if (Array.isArray(bankRec?.columns)) {
+      bankAccounts = bankRec.columns
+        .filter((b) => b && (b.bankName || b.accountNumber))
+        .map((b) => ({
+          bankName: String(b.bankName || '').trim(),
+          accountName: String(b.accountName || '').replace(/\s+/g, ' ').trim(),
+          accountNumber: String(b.accountNumber || '').trim(),
+          branchName: String(b.branchName || '').trim(),
+        }));
+    }
+  } catch {
+    // ignore
+  }
+
+  const enabledPaymentLabels = [];
+  if (paymentOptions.cod !== false) enabledPaymentLabels.push('Cash on Delivery (COD)');
+  if (paymentOptions.bank !== false) enabledPaymentLabels.push('Bank Transfer');
+  if (paymentOptions.helapay !== false) enabledPaymentLabels.push('Pay with QR (LankaQR)');
+  if (paymentOptions.koko === true) enabledPaymentLabels.push('Koko Pay (3x 0% Installments)');
+
+  return { hotline, address, deliveryFee, courierName, paymentOptions, enabledPaymentLabels, bankAccounts };
 };
 
 /**
@@ -203,23 +231,26 @@ const searchLiveProducts = async (latestQueryText, historyFallbackText = '') => 
       .filter((w) => w.length >= 2 && !stopWords.has(w));
   };
 
-  // Search LATEST message first; only use history if latest message has no product keywords (e.g. "confirm karanna")
-  let tokens = expandKeywords(latestQueryText);
-  if (tokens.length === 0 && historyFallbackText) {
-    tokens = expandKeywords(historyFallbackText);
+  const scoreByTokens = (tks) => {
+    if (!tks || tks.length === 0) return [];
+    const scored = all.map((p) => {
+      const hay = `${p.title} ${p.category} ${p.brand || ''}`.toLowerCase();
+      let score = 0;
+      for (const tk of tks) {
+        if (hay.includes(tk)) score += tk.length >= 4 ? 3 : 2;
+      }
+      return { p, score };
+    });
+    scored.sort((a, b) => b.score - a.score);
+    return scored.filter((x) => x.score > 0).slice(0, 18).map((x) => x.p);
+  };
+
+  // Search LATEST message first; if latest message is a name/address/phone/confirmation with 0 product matches,
+  // ALWAYS fall back to recent conversation history so the discussed product's UUID stays in context!
+  let topMatches = scoreByTokens(expandKeywords(latestQueryText));
+  if (topMatches.length === 0 && historyFallbackText) {
+    topMatches = scoreByTokens(expandKeywords(historyFallbackText));
   }
-
-  const scored = all.map((p) => {
-    const hay = `${p.title} ${p.category} ${p.brand || ''}`.toLowerCase();
-    let score = 0;
-    for (const tk of tokens) {
-      if (hay.includes(tk)) score += tk.length >= 4 ? 3 : 2;
-    }
-    return { p, score };
-  });
-
-  scored.sort((a, b) => b.score - a.score);
-  const topMatches = scored.filter((x) => x.score > 0).slice(0, 18).map((x) => x.p);
   if (topMatches.length >= 6) return { products: topMatches, categorySummary };
 
   // Balanced fallback across diverse categories (PCs, Chargers, Power Banks, Cables, Earbuds, Watches)
@@ -292,7 +323,7 @@ const runTechlaSalesAI = async ({
 }) => {
   const { products: matchedProducts, categorySummary } = await searchLiveProducts(
     userMessageText,
-    history.slice(-3).filter((m) => m.role === 'user').map((m) => m.text).join(' ')
+    history.slice(-6).map((m) => m.text).join(' ')
   );
 
   const catalogLines = matchedProducts.map((p) => {
@@ -308,8 +339,8 @@ STORE FACTS:
 - Hotline: ${storeCtx.hotline}
 - Showroom: ${storeCtx.address}
 - Island-Wide Courier: ${storeCtx.courierName} (LKR ${storeCtx.deliveryFee}, 1–3 working days across Sri Lanka)
-- Payment Methods: Cash on Delivery (COD Available), Bank Transfer (BOC / HNB), LankaQR, Koko Pay (3x 0% interest installments).
-${waConfig.customInstructions ? `- Extra Admin Instructions: ${waConfig.customInstructions}\n` : ''}
+- Active Payment Methods: ${storeCtx.enabledPaymentLabels.join(', ')}
+${storeCtx.bankAccounts.length > 0 ? `- Official Bank Accounts (Share ONLY when customer asks or chooses Bank Transfer):\n${storeCtx.bankAccounts.map((b) => `  • ${b.bankName} | Acc: ${b.accountNumber} | Name: ${b.accountName} | Branch: ${b.branchName}`).join('\n')}\n` : ''}${waConfig.customInstructions ? `- Extra Admin Instructions: ${waConfig.customInstructions}\n` : ''}
 ALL STORE CATEGORIES IN STOCK RIGHT NOW:
 ${categorySummary}
 
@@ -323,11 +354,14 @@ RULES:
    - If the LATEST message is Sinhala script (සිංහල) or a Sinhala voice note → reply in natural polite **Sinhala script (සිංහල)** (both "replyText" and "voiceText" in Sinhala).
    - If the LATEST message is Singlish (Romanized Sinhala like "pc price kohomada?", "delivery puluwanda?") → reply in polite natural **Singlish** ("replyText") and write "voiceText" in natural spoken **Sinhala Unicode (සිංහල)** so the Sri Lankan male neural voice pronounces it cleanly!
 2. Keep replies short, warm, and WhatsApp-friendly (2–5 lines max). Always quote the exact product price + delivery fee (LKR ${storeCtx.deliveryFee}) when asked about delivery.
-3. ORDER CONFIRMATION FLOW:
-   - Before setting "createOrder", you MUST have: (a) Exact productId from the list above, (b) Customer's Full Name, (c) Delivery Address / City, (d) Customer's explicit confirmation (e.g. "confirm karanna", "ok order danna", "yes confirm").
-   - Phone number defaults to "${customerPhone || ''}" if already known from WhatsApp.
-   - If name or address is missing, politely ask for Name & Delivery Address in 1 short message before confirming!
-   - Once you have Product + Name + Address + Confirmation, populate "createOrder" with exact values!
+3. ORDER CONFIRMATION & PAYMENT FLOW (CRITICAL — DO NOT LOOP!):
+   - To confirm an order, you need 3 things: (a) Product, (b) Customer's Full Name & Delivery Address, (c) Payment Method (${storeCtx.enabledPaymentLabels.join(' / ')}).
+   - If customer wants to order and hasn't given Name, Address, or Payment Method yet, ask for ALL missing items in ONE short message (e.g. "Order eka confirm karanna oyage Name, Delivery Address, saha kamathi Payment Method eka (${storeCtx.enabledPaymentLabels.join(' / ')}) ewanna!").
+   - Once you have Product + Name + Delivery Address + Payment Method (if they gave Name & Address and didn't mention payment method yet, ask ONLY which payment method they prefer — OR if they already picked COD / Bank Transfer / LankaQR, IMMEDIATELY populate "createOrder" in THIS response!).
+   - Phone number defaults to "${customerPhone || ''}" if not typed in the message.
+   - Map "paymentMethod" in "createOrder" to one of: "cod", "bank", "lankaqr", "koko".
+   - Always include BOTH "productId" (exact UUID from the list above) AND "productTitle" inside "createOrder".
+   - NOTE: When you set "createOrder" with "bank", our system AUTOMATICALLY attaches the Bank Accounts; when "lankaqr", our system AUTOMATICALLY sends the official LankaQR image right in WhatsApp and asks them to send their payment slip photo here!
 4. If customer sends a voice note, first briefly understand what they said and include a short "transcript" of their voice message in the JSON.
 5. ALWAYS respond ONLY with valid raw JSON (no markdown fences):
 {
@@ -421,10 +455,22 @@ When creating an order, set "createOrder" to:
  * Create real Order in PostgreSQL when WhatsApp AI confirms customer's order
  */
 const createConfirmedOrderFromAI = async (orderReq, storeCtx, fallbackPhone) => {
-  const prod = await prisma.product.findUnique({
-    where: { id: String(orderReq.productId || '') },
-    select: { id: true, title: true, price: true, stock: true },
-  });
+  let prod = null;
+  if (orderReq.productId) {
+    prod = await prisma.product.findUnique({
+      where: { id: String(orderReq.productId) },
+      select: { id: true, title: true, price: true, stock: true },
+    });
+  }
+  if (!prod && orderReq.productTitle) {
+    prod = await prisma.product.findFirst({
+      where: {
+        inStock: true,
+        title: { contains: String(orderReq.productTitle).slice(0, 40), mode: 'insensitive' },
+      },
+      select: { id: true, title: true, price: true, stock: true },
+    });
+  }
   if (!prod) return null;
 
   const qty = Math.max(1, Math.min(20, parseInt(orderReq.quantity, 10) || 1));
@@ -459,6 +505,28 @@ const createConfirmedOrderFromAI = async (orderReq, storeCtx, fallbackPhone) => 
   });
 
   const shortId = '#' + order.id.slice(0, 8).toUpperCase();
+  const pm = String(order.paymentMethod || 'cod').toLowerCase();
+
+  let paymentInstructions = '';
+  if (pm === 'bank' && Array.isArray(storeCtx.bankAccounts) && storeCtx.bankAccounts.length > 0) {
+    const bankLines = storeCtx.bankAccounts.map(
+      (b) => `🏦 *${b.bankName}*\n   Acc No: \`${b.accountNumber}\`\n   Name: ${b.accountName}${b.branchName ? `\n   Branch: ${b.branchName}` : ''}`
+    );
+    paymentInstructions = [
+      ``,
+      `💳 *Official Bank Transfer Details:*`,
+      ...bankLines,
+      ``,
+      `📸 Transfer karala *Bank Slip / Screenshot* eka me WhatsApp chat ekatama ewanna — eka auto oyage Order *${shortId}* ekata attach wenawa!`,
+    ].join('\n');
+  } else if (pm === 'lankaqr') {
+    paymentInstructions = [
+      ``,
+      `📱 *Pay with Official LankaQR:*`,
+      `Yata thiyana TECHLA Official LankaQR image eka onaama Sri Lankan Bank App ekakin (BOC, HNB, Commercial, Sampath, FriMi, Genie) scan karala *LKR ${totalAmount.toLocaleString('en-US')}* gewala *Payment Screenshot* eka me chat ekatama ewanna — eka auto oyage Order *${shortId}* ekata attach wenawa!`,
+    ].join('\n');
+  }
+
   const receiptText = [
     `✅ *Order Confirmed — TECHLA (PVT) LTD*`,
     `Order ID: *${shortId}*`,
@@ -469,12 +537,13 @@ const createConfirmedOrderFromAI = async (orderReq, storeCtx, fallbackPhone) => 
     ``,
     `👤 ${order.customerName} | 📞 ${order.customerPhone}`,
     `📍 ${order.shippingAddress}`,
-    `💳 Payment: ${String(order.paymentMethod).toUpperCase()}`,
+    `💳 Payment: ${pm === 'lankaqr' ? 'PAY WITH QR (LANKAQR)' : pm === 'bank' ? 'BANK TRANSFER' : pm.toUpperCase()}`,
+    paymentInstructions,
     ``,
     `🔎 Track your order anytime: https://techla.lk/track-order`,
-  ].join('\n');
+  ].filter((line) => line !== undefined).join('\n');
 
-  return { order, product: prod, shortId, receiptText, deliveryFee };
+  return { order, product: prod, shortId, receiptText, deliveryFee, paymentMethod: pm };
 };
 
 /**
@@ -495,6 +564,30 @@ const sendWhatsAppText = async (waConfig, toPhone, text) => {
         to: toPhone,
         type: 'text',
         text: { body: String(text || '').slice(0, 4000) },
+      }),
+    }
+  );
+  return res.ok;
+};
+
+const sendWhatsAppImage = async (waConfig, toPhone, imageUrl, caption = '') => {
+  if (!waConfig.phoneNumberId || !waConfig.accessToken || !imageUrl) return false;
+  const res = await fetch(
+    `https://graph.facebook.com/v21.0/${encodeURIComponent(waConfig.phoneNumberId)}/messages`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${waConfig.accessToken}`,
+      },
+      body: JSON.stringify({
+        messaging_product: 'whatsapp',
+        to: toPhone,
+        type: 'image',
+        image: {
+          link: imageUrl,
+          caption: String(caption || '').slice(0, 1000),
+        },
       }),
     }
   );
@@ -685,6 +778,80 @@ exports.receiveWebhook = async (req, res) => {
         await sendWhatsAppText(effectiveWaConfig, fromPhone, 'Sorry, voice note eka download karanna bari una. Poddak text ekakin ewanna puluwanda?');
         return;
       }
+    } else if (msgType === 'image' && msg.image?.id) {
+      // Customer uploaded a Bank Deposit Slip or LankaQR Payment Screenshot!
+      const slipMedia = await downloadWhatsAppMedia(effectiveWaConfig, msg.image.id);
+      if (slipMedia) {
+        const sessions = await loadSessions();
+        const existingSession = sessions.find((s) => s.phone === fromPhone);
+        const last9 = fromPhone.replace(/\D/g, '').slice(-9);
+
+        let targetOrder = null;
+        if (existingSession?.lastOrderFullId) {
+          targetOrder = await prisma.order.findUnique({ where: { id: existingSession.lastOrderFullId } });
+        }
+        if (!targetOrder && last9.length >= 9) {
+          const recentOrders = await prisma.order.findMany({
+            orderBy: { createdAt: 'desc' },
+            take: 30,
+          });
+          targetOrder = recentOrders.find(
+            (o) => String(o.customerPhone || '').replace(/\D/g, '').slice(-9) === last9
+          );
+        }
+
+        if (targetOrder) {
+          // Keep DB lightweight: only store inline base64 if <= 450KB, otherwise store concise marker
+          const slipDataUrl = `data:${slipMedia.mimeType || 'image/jpeg'};base64,${slipMedia.base64}`;
+          const receiptValue =
+            slipDataUrl.length <= 600000
+              ? slipDataUrl
+              : `WhatsApp Slip Uploaded (${new Date().toLocaleString('en-LK', { timeZone: 'Asia/Colombo' })})`;
+
+          await prisma.order.update({
+            where: { id: targetOrder.id },
+            data: {
+              paymentReceipt: receiptValue,
+              paymentStatus: 'slip_uploaded',
+              notes: `${targetOrder.notes || ''} | WhatsApp Payment Slip Received`.replace(/^\s*\|\s*/, ''),
+            },
+          });
+
+          const shortId = '#' + targetOrder.id.slice(0, 8).toUpperCase();
+          const confirmSlipMsg = `✅ Payment slip / screenshot eka labuna! Eka oyage Order *${shortId}* ekata website eke update kara.\n\nApe team eka verify karala ikmaninma dispatch karannam!\n🔎 Track Order: https://techla.lk/track-order`;
+          await sendWhatsAppText(effectiveWaConfig, fromPhone, confirmSlipMsg);
+
+          if (waConfig.notifyTelegramOnOrder) {
+            try {
+              const rec = await prisma.category.findUnique({ where: { slug: TWO_FA_CONFIG_SLUG } });
+              const botToken = String(rec?.columns?.telegramBotToken || '').trim();
+              const phones = Array.isArray(rec?.columns?.adminPhones) ? rec.columns.adminPhones : [];
+              for (const entry of phones) {
+                const chatId = String(entry?.telegramChatId || entry?.callMeBotKey || '').trim();
+                if (!/^-?\d{5,20}$/.test(chatId) || !botToken) continue;
+                await fetch(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    chat_id: chatId,
+                    text: `🧾 *PAYMENT SLIP RECEIVED (WHATSAPP)*\nOrder ID: \`${shortId}\`\nCustomer: ${targetOrder.customerName} (${targetOrder.customerPhone})\nTotal: LKR ${Number(targetOrder.totalAmount || 0).toLocaleString('en-US')}\nView slip in Admin → Orders: https://techla.lk/admin`,
+                    parse_mode: 'Markdown',
+                  }),
+                }).catch(() => {});
+              }
+            } catch {
+              // ignore
+            }
+          }
+          return;
+        }
+      }
+      await sendWhatsAppText(
+        effectiveWaConfig,
+        fromPhone,
+        'Payment slip / photo eka labuna! Oyage Order ID eka (e.g. #A1B2C3D4) hari order karanna ona product eka hari ewanna — ape team eka ikmaninma check karannam.'
+      );
+      return;
     } else if (msgType === 'interactive') {
       userMessageText = msg.interactive?.button_reply?.title || msg.interactive?.list_reply?.title || '';
     } else {
@@ -730,6 +897,7 @@ exports.receiveWebhook = async (req, res) => {
       if (createdOrderInfo) {
         finalReplyText = `${aiRes.replyText}\n\n${createdOrderInfo.receiptText}`;
         session.lastOrderId = createdOrderInfo.shortId;
+        session.lastOrderFullId = createdOrderInfo.order.id;
         if (waConfig.notifyTelegramOnOrder) {
           notifyTelegramAdmins(createdOrderInfo.order, createdOrderInfo.product.title, createdOrderInfo.deliveryFee);
         }
@@ -738,6 +906,16 @@ exports.receiveWebhook = async (req, res) => {
 
     // Send WhatsApp reply from the EXACT TECHLA number that received the customer's message!
     await sendWhatsAppText(effectiveWaConfig, fromPhone, finalReplyText);
+
+    // If customer selected LankaQR, immediately send the Official TECHLA LankaQR image right in WhatsApp!
+    if (createdOrderInfo?.paymentMethod === 'lankaqr') {
+      await sendWhatsAppImage(
+        effectiveWaConfig,
+        fromPhone,
+        'https://techla.lk/lanka-qr.jpg',
+        `TECHLA (PVT) LTD — Official LankaQR\nOrder ${createdOrderInfo.shortId} • Total: LKR ${Number(createdOrderInfo.order.totalAmount || 0).toLocaleString('en-US')}\nScan with any Sri Lankan Bank App & reply with your payment screenshot here!`
+      );
+    }
     if (waConfig.voiceReplyEnabled && (aiRes.voiceText || aiRes.replyText)) {
       await sendWhatsAppVoiceNote(effectiveWaConfig, fromPhone, aiRes.voiceText || aiRes.replyText);
     }

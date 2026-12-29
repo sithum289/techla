@@ -2971,9 +2971,22 @@ export default function AdminDashboard() {
                               : order.paymentMethod?.toUpperCase() || 'COD'}
                           </span>
                           {order.paymentReceipt && (
-                            <span className="text-[10px] text-slate-500 block truncate font-mono mt-0.5">
-                              Ref: {order.paymentReceipt}
-                            </span>
+                            String(order.paymentReceipt).startsWith('data:image/') ||
+                            String(order.paymentReceipt).startsWith('http') ? (
+                              <a
+                                href={order.paymentReceipt}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 mt-1.5 px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300"
+                              >
+                                <i className="fa-solid fa-receipt" />
+                                <span>View Uploaded Slip ↗</span>
+                              </a>
+                            ) : (
+                              <span className="text-[10px] text-slate-500 block truncate font-mono mt-0.5">
+                                Ref: {order.paymentReceipt}
+                              </span>
+                            )
                           )}
                         </div>
                         <div>
