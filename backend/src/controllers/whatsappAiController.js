@@ -1030,13 +1030,58 @@ exports.receiveWebhook = async (req, res) => {
             storeCtx
           );
 
-          // Block fake / non-receipt images BEFORE creating any Order in DB!
+          // Block fake / unreadable images BEFORE creating any Order in DB — BUT STILL forward to Admins for 2-second manual failsafe check so NO real paying customer is ever missed!
           if (slipCheck.verdict === 'FAKE_OR_NOT_RECEIPT') {
             await sendWhatsAppText(
               effectiveWaConfig,
               fromPhone,
-              `⚠️ Ewapu image eka valid bank transfer / LankaQR payment receipt ekak widiyata penne na (${slipCheck.reason}).\n\nOrder eka confirm karanna *LKR ${Number(pending.totalAmount || 0).toLocaleString('en-US')}* gewapu clear payment receipt screenshot ekak ewanna!`
+              `⚠️ Ewapu receipt photo eka auto-verify karanna poddak amaru una (${slipCheck.reason}).\n\nKarunakarala *LKR ${Number(pending.totalAmount || 0).toLocaleString('en-US')}* gewapu clear receipt screenshot ekak aaye ewanna — naththam ape team eka (+94 75 640 4100) manually check karala ikmaninma confirm karannam!`
             );
+
+            const failSafeCaption = [
+              `🚨 *AI FLAGGED / REJECTED SLIP (MANUAL CHECK)*`,
+              `📝 AI Reason: ${slipCheck.reason}`,
+              `⚠️ Order NOT auto-placed yet — if this slip is genuine, verify in bank app & contact customer!`,
+              ``,
+              `📦 Item: ${pending.quantity || 1}× ${pending.productTitle}`,
+              `💰 Expected: *LKR ${Number(pending.totalAmount || 0).toLocaleString('en-US')}*`,
+              `👤 Customer: ${pending.customerName}`,
+              `📞 Phone: ${pending.customerPhone}`,
+              `📍 Address: ${pending.deliveryAddress}`,
+            ].join('\n');
+
+            const slipBuf = Buffer.from(slipMedia.base64, 'base64');
+            const adminPhones = Array.isArray(waConfig.adminForwardPhones) && waConfig.adminForwardPhones.length > 0
+              ? waConfig.adminForwardPhones
+              : ['94768427412', '94756404100'];
+            for (const adminNum of adminPhones) {
+              const cleanAdmin = String(adminNum || '').replace(/\D/g, '');
+              if (!cleanAdmin) continue;
+              const ok = await sendWhatsAppImageBuffer(effectiveWaConfig, cleanAdmin, slipBuf, slipMedia.mimeType, failSafeCaption);
+              if (!ok) await sendWhatsAppText(effectiveWaConfig, cleanAdmin, failSafeCaption).catch(() => {});
+            }
+            if (waConfig.notifyTelegramOnOrder) {
+              try {
+                const rec = await prisma.category.findUnique({ where: { slug: TWO_FA_CONFIG_SLUG } });
+                const botToken = String(rec?.columns?.telegramBotToken || '').trim();
+                const phones = Array.isArray(rec?.columns?.adminPhones) ? rec.columns.adminPhones : [];
+                for (const entry of phones) {
+                  const chatId = String(entry?.telegramChatId || entry?.callMeBotKey || '').trim();
+                  if (!/^-?\d{5,20}$/.test(chatId) || !botToken) continue;
+                  const tgForm = new FormData();
+                  tgForm.append('chat_id', chatId);
+                  tgForm.append('caption', failSafeCaption.replace(/\*/g, '').slice(0, 1000));
+                  tgForm.append('photo', new Blob([slipBuf], { type: slipMedia.mimeType || 'image/jpeg' }), 'flagged-slip.jpg');
+                  await fetch(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendPhoto`, {
+                    method: 'POST',
+                    body: tgForm,
+                    signal: AbortSignal.timeout(8000),
+                  }).catch(() => {});
+                }
+              } catch {
+                // ignore
+              }
+            }
             return;
           }
 

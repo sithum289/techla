@@ -46,6 +46,8 @@ export default function AdminDashboard() {
 
   // Orders Filter & Reviews Moderation State
   const [orderStatusFilter, setOrderStatusFilter] = useState('ALL');
+  const [orderSourceFilter, setOrderSourceFilter] = useState('ALL'); // 'ALL' | 'WHATSAPP_AI' | 'WEBSITE'
+  const isWhatsAppAiOrder = (o) => /whatsapp\s*ai\s*order/i.test(String(o?.notes || ''));
   const [reviewsList, setReviewsList] = useState([]);
   const [reviewStatusFilter, setReviewStatusFilter] = useState('ALL');
   const [updatingReviewId, setUpdatingReviewId] = useState(null);
@@ -2850,19 +2852,65 @@ export default function AdminDashboard() {
               })}
             </div>
 
-            {orders.filter((o) => orderStatusFilter === 'ALL' || o.status === orderStatusFilter).length === 0 ? (
+            {/* Order Channel / Source Filter Bar (WhatsApp AI vs Website) */}
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { key: 'ALL', label: 'All Channels', icon: 'fa-solid fa-layer-group', count: orders.length, activeCls: 'bg-slate-900 dark:bg-white text-white dark:text-slate-900' },
+                { key: 'WHATSAPP_AI', label: 'WhatsApp AI Orders', icon: 'fa-brands fa-whatsapp', count: orders.filter(isWhatsAppAiOrder).length, activeCls: 'bg-emerald-600 text-white shadow-md shadow-emerald-500/20' },
+                { key: 'WEBSITE', label: 'Website (techla.lk) Orders', icon: 'fa-solid fa-globe', count: orders.filter((o) => !isWhatsAppAiOrder(o)).length, activeCls: 'bg-blue-600 text-white shadow-md shadow-blue-500/20' },
+              ].map((src) => {
+                const isSelected = orderSourceFilter === src.key;
+                return (
+                  <button
+                    key={src.key}
+                    type="button"
+                    onClick={() => setOrderSourceFilter(src.key)}
+                    className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all flex items-center gap-1.5 ${
+                      isSelected
+                        ? src.activeCls
+                        : 'bg-white dark:bg-[#071126] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-white/10 hover:border-emerald-500/40'
+                    }`}
+                  >
+                    <i className={`${src.icon} text-xs`} />
+                    <span>{src.label}</span>
+                    <span
+                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                        isSelected ? 'bg-white/20 text-current' : 'bg-slate-100 dark:bg-white/10 text-slate-500'
+                      }`}
+                    >
+                      {src.count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {orders.filter((o) => {
+              const statusOk = orderStatusFilter === 'ALL' || o.status === orderStatusFilter;
+              const srcOk =
+                orderSourceFilter === 'ALL' ||
+                (orderSourceFilter === 'WHATSAPP_AI' ? isWhatsAppAiOrder(o) : !isWhatsAppAiOrder(o));
+              return statusOk && srcOk;
+            }).length === 0 ? (
               <div className="p-10 text-center rounded-3xl bg-white dark:bg-[#071126] border border-slate-200 dark:border-white/10 text-slate-400">
                 <i className="fa-solid fa-box-open text-3xl mb-2" />
                 <h4 className="font-bold text-sm">
-                  {orderStatusFilter === 'ALL' ? 'No orders yet' : `No ${orderStatusFilter} orders`}
+                  {orderStatusFilter === 'ALL' && orderSourceFilter === 'ALL' ? 'No orders yet' : 'No matching orders'}
                 </h4>
-                <p className="text-xs mt-0.5">When customers place orders, they will show up here with live status tags.</p>
+                <p className="text-xs mt-0.5">When customers place orders via Website or WhatsApp AI, they will show up here with source tags.</p>
               </div>
             ) : (
               orders
-                .filter((o) => orderStatusFilter === 'ALL' || o.status === orderStatusFilter)
+                .filter((o) => {
+                  const statusOk = orderStatusFilter === 'ALL' || o.status === orderStatusFilter;
+                  const srcOk =
+                    orderSourceFilter === 'ALL' ||
+                    (orderSourceFilter === 'WHATSAPP_AI' ? isWhatsAppAiOrder(o) : !isWhatsAppAiOrder(o));
+                  return statusOk && srcOk;
+                })
                 .map((order) => {
                   const badge = getOrderStatusBadge(order.status);
+                  const fromWaAi = isWhatsAppAiOrder(order);
                   return (
                     <div
                       key={order.id}
@@ -2879,6 +2927,16 @@ export default function AdminDashboard() {
                             >
                               <i className={`fa-solid ${badge.icon} text-[9px]`} />
                               <span>{badge.label}</span>
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                                fromWaAi
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                  : 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25'
+                              }`}
+                            >
+                              <i className={fromWaAi ? 'fa-brands fa-whatsapp text-[10px]' : 'fa-solid fa-globe text-[9px]'} />
+                              <span>{fromWaAi ? 'WhatsApp AI' : 'Website'}</span>
                             </span>
                             <span
                               className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${
