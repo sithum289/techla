@@ -23,6 +23,7 @@ const DEFAULT_WA_CONFIG = {
   verifyToken: '',
   voiceReplyEnabled: false,
   notifyTelegramOnOrder: true,
+  adminForwardPhones: ['94768427412', '94756404100'],
   defaultDeliveryFee: 500,
   courierName: 'Pronto Lanka',
   storeGreeting:
@@ -597,8 +598,198 @@ const sendWhatsAppText = async (waConfig, toPhone, text) => {
   return res.ok;
 };
 
+const sendWhatsAppImageBuffer = async (waConfig, toPhone, buffer, mimeType = 'image/jpeg', caption = '') => {
+  if (!waConfig.phoneNumberId || !waConfig.accessToken || !buffer) return false;
+  try {
+    const ext = String(mimeType).includes('png') ? 'png' : 'jpg';
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('file', new Blob([buffer], { type: mimeType }), `techla-slip.${ext}`);
+
+    const upRes = await fetch(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(waConfig.phoneNumberId)}/media`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${waConfig.accessToken}` },
+        body: form,
+        signal: AbortSignal.timeout(10000),
+      }
+    );
+    const upData = await upRes.json();
+    if (!upRes.ok || !upData.id) return false;
+
+    const sendRes = await fetch(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(waConfig.phoneNumberId)}/messages`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${waConfig.accessToken}`,
+        },
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: toPhone,
+          type: 'image',
+          image: { id: upData.id, caption: String(caption || '').slice(0, 1020) },
+        }),
+        signal: AbortSignal.timeout(8000),
+      }
+    );
+    return sendRes.ok;
+  } catch (e) {
+    console.warn('[WhatsApp AI] sendWhatsAppImageBuffer error:', e.message);
+    return false;
+  }
+};
+
+/**
+ * AI Vision Payment Slip / LankaQR Receipt Fraud & Accuracy Verification (Gemini Vision)
+ */
+const verifyPaymentSlipWithAI = async (apiKey, base64Image, mimeType, order, storeCtx) => {
+  const fallback = {
+    isPaymentReceipt: true,
+    verdict: 'NEEDS_MANUAL_CHECK',
+    detectedAmount: null,
+    amountMatches: null,
+    detectedRefNo: '',
+    detectedBank: '',
+    detectedRecipient: '',
+    reason: 'AI check unavailable — please verify slip manually in bank app.',
+  };
+  if (!apiKey || !base64Image) return fallback;
+
+  const expectedAmount = Number(order.totalAmount || 0);
+  const bankListText = (storeCtx.bankAccounts || [])
+    .map((b) => `${b.bankName} (${b.accountNumber}, ${b.accountName})`)
+    .join('; ');
+  const todaySlt = new Date().toLocaleDateString('en-LK', { timeZone: 'Asia/Colombo' });
+
+  const prompt = `You are a strict Sri Lankan e-commerce payment fraud analyst for TECHLA (PVT) LTD.
+Inspect this customer-uploaded image carefully to verify whether it is a genuine Sri Lankan Bank Transfer slip or LankaQR / Online Banking payment confirmation receipt.
+
+EXPECTED ORDER DETAILS:
+- Expected Amount: LKR ${expectedAmount}
+- Expected Recipient / Merchant: TECHLA (PVT) LTD, TECHLA, or ${bankListText || 'P S DEVINDA (0008634434 / 124020194759)'}
+- Today's Date (Sri Lanka): ${todaySlt}
+
+CHECK FOR:
+1. Is this actually a bank transfer / LankaQR / FriMi / Genie / Solo / BOC / HNB / Commercial / Sampath / Peoples / Seylan / NTB receipt? (If it is a random photo, selfie, blank image, or product photo -> isPaymentReceipt: false, verdict: "FAKE_OR_NOT_RECEIPT").
+2. Does the paid amount match LKR ${expectedAmount}? (Allow +/- LKR 50 tolerance; if clearly less or missing -> verdict: "SUSPICIOUS").
+3. Are there obvious signs of Photoshop/editing (mismatched fonts, erased digits, status "Failed"/"Pending"/"Cancelled")? -> verdict: "SUSPICIOUS" or "FAKE_OR_NOT_RECEIPT".
+4. Extract Bank/App name, Transaction Reference ID, Paid Amount (number), and Recipient Name.
+
+Respond ONLY with raw JSON (no markdown):
+{
+  "isPaymentReceipt": true,
+  "verdict": "LIKELY_GENUINE" | "SUSPICIOUS" | "FAKE_OR_NOT_RECEIPT",
+  "detectedAmount": 1690,
+  "amountMatches": true,
+  "detectedRefNo": "REF123456",
+  "detectedBank": "HNB / LankaQR",
+  "detectedRecipient": "TECHLA (PVT) LTD",
+  "reason": "Short 1-sentence explanation of why it looks genuine or suspicious"
+}`;
+
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64Image } },
+                { text: prompt },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            maxOutputTokens: 400,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: AbortSignal.timeout(10000),
+      }
+    );
+    const data = await res.json();
+    if (!res.ok) return fallback;
+    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const parsed = JSON.parse(raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
+    return {
+      isPaymentReceipt: Boolean(parsed.isPaymentReceipt),
+      verdict: ['LIKELY_GENUINE', 'SUSPICIOUS', 'FAKE_OR_NOT_RECEIPT'].includes(parsed.verdict)
+        ? parsed.verdict
+        : 'NEEDS_MANUAL_CHECK',
+      detectedAmount: parsed.detectedAmount !== undefined && parsed.detectedAmount !== null ? Number(parsed.detectedAmount) : null,
+      amountMatches: parsed.amountMatches !== undefined ? Boolean(parsed.amountMatches) : null,
+      detectedRefNo: String(parsed.detectedRefNo || '').trim(),
+      detectedBank: String(parsed.detectedBank || '').trim(),
+      detectedRecipient: String(parsed.detectedRecipient || '').trim(),
+      reason: String(parsed.reason || '').trim() || fallback.reason,
+    };
+  } catch (e) {
+    console.warn('[WhatsApp AI] Slip AI verification error:', e.message);
+    return fallback;
+  }
+};
+
 const sendWhatsAppImage = async (waConfig, toPhone, imageUrl, caption = '') => {
   if (!waConfig.phoneNumberId || !waConfig.accessToken || !imageUrl) return false;
+  const cleanCaption = String(caption || '').slice(0, 1020);
+
+  // Method 1 (Most Reliable): Download & upload directly to Meta Media API (never blocked by server firewalls!)
+  try {
+    const imgRes = await fetch(imageUrl, { signal: AbortSignal.timeout(8000) });
+    if (imgRes.ok) {
+      const mimeType = String(imgRes.headers.get('content-type') || 'image/jpeg').split(';')[0].trim();
+      const ext = mimeType.includes('png') ? 'png' : 'jpg';
+      const buf = Buffer.from(await imgRes.arrayBuffer());
+      if (buf.length > 500 && buf.length < 5 * 1024 * 1024) {
+        const form = new FormData();
+        form.append('messaging_product', 'whatsapp');
+        form.append('file', new Blob([buf], { type: mimeType }), `techla-image.${ext}`);
+
+        const upRes = await fetch(
+          `https://graph.facebook.com/v21.0/${encodeURIComponent(waConfig.phoneNumberId)}/media`,
+          {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${waConfig.accessToken}` },
+            body: form,
+            signal: AbortSignal.timeout(10000),
+          }
+        );
+        const upData = await upRes.json();
+        if (upRes.ok && upData.id) {
+          const sendRes = await fetch(
+            `https://graph.facebook.com/v21.0/${encodeURIComponent(waConfig.phoneNumberId)}/messages`,
+            {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${waConfig.accessToken}`,
+              },
+              body: JSON.stringify({
+                messaging_product: 'whatsapp',
+                to: toPhone,
+                type: 'image',
+                image: { id: upData.id, caption: cleanCaption },
+              }),
+              signal: AbortSignal.timeout(8000),
+            }
+          );
+          if (sendRes.ok) return true;
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('[WhatsApp AI] Media upload image fallback:', e.message);
+  }
+
+  // Method 2 (Fallback): Direct HTTPS link
   const res = await fetch(
     `https://graph.facebook.com/v21.0/${encodeURIComponent(waConfig.phoneNumberId)}/messages`,
     {
@@ -611,11 +802,9 @@ const sendWhatsAppImage = async (waConfig, toPhone, imageUrl, caption = '') => {
         messaging_product: 'whatsapp',
         to: toPhone,
         type: 'image',
-        image: {
-          link: imageUrl,
-          caption: String(caption || '').slice(0, 1000),
-        },
+        image: { link: imageUrl, caption: cleanCaption },
       }),
+      signal: AbortSignal.timeout(8000),
     }
   );
   return res.ok;
@@ -819,15 +1008,31 @@ exports.receiveWebhook = async (req, res) => {
         const sessions = await loadSessions();
         const existingSession = sessions.find((s) => s.phone === fromPhone);
         const last9 = fromPhone.replace(/\D/g, '').slice(-9);
+        const imgCaption = String(msg.image?.caption || '').trim();
+        const captionIdMatch = imgCaption.match(/#?([a-f0-9]{6,8})\b/i);
 
         let targetOrder = null;
-        if (existingSession?.lastOrderFullId) {
-          targetOrder = await prisma.order.findUnique({ where: { id: existingSession.lastOrderFullId } });
+        // 1. Check if customer included Order ID in slip caption (works for website & WhatsApp orders even from a different phone!)
+        if (captionIdMatch) {
+          targetOrder = await prisma.order.findFirst({
+            where: { id: { startsWith: captionIdMatch[1].toLowerCase() } },
+            include: { items: true },
+            orderBy: { createdAt: 'desc' },
+          });
         }
+        // 2. Check latest order in this WhatsApp AI session
+        if (!targetOrder && existingSession?.lastOrderFullId) {
+          targetOrder = await prisma.order.findUnique({
+            where: { id: existingSession.lastOrderFullId },
+            include: { items: true },
+          });
+        }
+        // 3. Match latest website or WhatsApp order by customer's phone number (last 9 digits)
         if (!targetOrder && last9.length >= 9) {
           const recentOrders = await prisma.order.findMany({
             orderBy: { createdAt: 'desc' },
-            take: 30,
+            include: { items: true },
+            take: 50,
           });
           targetOrder = recentOrders.find(
             (o) => String(o.customerPhone || '').replace(/\D/g, '').slice(-9) === last9
@@ -835,26 +1040,109 @@ exports.receiveWebhook = async (req, res) => {
         }
 
         if (targetOrder) {
-          // Keep DB lightweight: only store inline base64 if <= 450KB, otherwise store concise marker
+          const storeCtx = await getStoreContext(waConfig);
+          const slipCheck = await verifyPaymentSlipWithAI(
+            apiKey,
+            slipMedia.base64,
+            slipMedia.mimeType,
+            targetOrder,
+            storeCtx
+          );
+
+          const shortId = '#' + targetOrder.id.slice(0, 8).toUpperCase();
+          const verdictBadge =
+            slipCheck.verdict === 'LIKELY_GENUINE'
+              ? '✅ AI CHECK: LIKELY GENUINE'
+              : slipCheck.verdict === 'FAKE_OR_NOT_RECEIPT'
+              ? '🚨 AI CHECK: FAKE / NOT A VALID RECEIPT'
+              : '⚠️ AI CHECK: SUSPICIOUS — VERIFY IN BANK APP';
+
+          const itemsSummary = Array.isArray(targetOrder.items) && targetOrder.items.length > 0
+            ? targetOrder.items.map((it) => `${it.quantity}× ${it.title} (LKR ${Number(it.price * it.quantity).toLocaleString('en-US')})`).join(', ')
+            : 'Order Items';
+
+          // Keep DB lightweight: store inline base64 if <= 450KB, otherwise concise marker
           const slipDataUrl = `data:${slipMedia.mimeType || 'image/jpeg'};base64,${slipMedia.base64}`;
           const receiptValue =
             slipDataUrl.length <= 600000
               ? slipDataUrl
               : `WhatsApp Slip Uploaded (${new Date().toLocaleString('en-LK', { timeZone: 'Asia/Colombo' })})`;
 
+          const nextPaymentStatus =
+            slipCheck.verdict === 'LIKELY_GENUINE'
+              ? 'ai_verified_slip'
+              : slipCheck.verdict === 'FAKE_OR_NOT_RECEIPT'
+              ? 'slip_rejected'
+              : 'slip_flagged';
+
+          const aiNoteTag = `AI Slip: ${slipCheck.verdict}${slipCheck.detectedAmount ? ` (LKR ${slipCheck.detectedAmount})` : ''}${slipCheck.detectedRefNo ? ` Ref:${slipCheck.detectedRefNo}` : ''} — ${slipCheck.reason}`;
+
           await prisma.order.update({
             where: { id: targetOrder.id },
             data: {
               paymentReceipt: receiptValue,
-              paymentStatus: 'slip_uploaded',
-              notes: `${targetOrder.notes || ''} | WhatsApp Payment Slip Received`.replace(/^\s*\|\s*/, ''),
+              paymentStatus: nextPaymentStatus,
+              notes: `${targetOrder.notes || ''} | ${aiNoteTag}`.replace(/^\s*\|\s*/, '').slice(0, 900),
             },
           });
 
-          const shortId = '#' + targetOrder.id.slice(0, 8).toUpperCase();
-          const confirmSlipMsg = `✅ Payment slip / screenshot eka labuna! Eka oyage Order *${shortId}* ekata website eke update kara.\n\nApe team eka verify karala ikmaninma dispatch karannam!\n🔎 Track Order: https://techla.lk/track-order`;
-          await sendWhatsAppText(effectiveWaConfig, fromPhone, confirmSlipMsg);
+          // 1. Reply to Customer based on AI Fraud Verification (with Order Track ID & Direct Track Link!)
+          if (slipCheck.verdict === 'FAKE_OR_NOT_RECEIPT') {
+            await sendWhatsAppText(
+              effectiveWaConfig,
+              fromPhone,
+              `⚠️ Ewapu image eka valid bank transfer / LankaQR payment receipt ekak widiyata penne na (${slipCheck.reason}).\n\nOrder *${shortId}* (Total: *LKR ${Number(targetOrder.totalAmount || 0).toLocaleString('en-US')}*) confirm karanna hariyata payment karapu clear receipt screenshot ekak ewanna!`
+            );
+          } else {
+            await sendWhatsAppText(
+              effectiveWaConfig,
+              fromPhone,
+              `✅ Payment receipt eka labuna! Eka oyage website Order *${shortId}* ekata attach karala update kara.${slipCheck.detectedRefNo ? `\n🔢 Bank Ref: *${slipCheck.detectedRefNo}*` : ''}\n\n📦 *Order Track Number:* *${shortId}*\n🔎 *Track Order Live:* https://techla.lk/track-order\n\nApe team eka final check eka karala Pronto Lanka courier eken ikmaninma dispatch karannam!`
+            );
+          }
 
+          // 2. Forward Slip Image + Full Order Details + AI Fraud Verdict + Direct Links to BOTH Main Admin Numbers (0768427412 & 0756404100)
+          const adminSlipCaption = [
+            `🧾 *PAYMENT SLIP RECEIVED — ${shortId}*`,
+            `${verdictBadge}`,
+            `📝 ${slipCheck.reason}`,
+            ``,
+            `💰 Expected: *LKR ${Number(targetOrder.totalAmount || 0).toLocaleString('en-US')}*${slipCheck.detectedAmount !== null ? ` | On Slip: *LKR ${Number(slipCheck.detectedAmount).toLocaleString('en-US')}*` : ''}`,
+            slipCheck.detectedBank ? `🏦 Bank/App: ${slipCheck.detectedBank}` : null,
+            slipCheck.detectedRefNo ? `🔢 Ref No: ${slipCheck.detectedRefNo}` : null,
+            slipCheck.detectedRecipient ? `🏷️ Recipient: ${slipCheck.detectedRecipient}` : null,
+            ``,
+            `📦 Items: ${itemsSummary}`,
+            `👤 Customer: ${targetOrder.customerName}`,
+            `📞 Phone: ${targetOrder.customerPhone}`,
+            `📍 Address: ${targetOrder.shippingAddress}`,
+            `💳 Method: ${String(targetOrder.paymentMethod || '').toUpperCase()}`,
+            ``,
+            `🔗 Admin Orders: https://techla.lk/admin`,
+            `🔎 Track Link: https://techla.lk/track-order`,
+          ].filter(Boolean).join('\n');
+
+          const slipBuffer = Buffer.from(slipMedia.base64, 'base64');
+          const adminPhones = Array.isArray(waConfig.adminForwardPhones) && waConfig.adminForwardPhones.length > 0
+            ? waConfig.adminForwardPhones
+            : ['94768427412', '94756404100'];
+
+          for (const adminNum of adminPhones) {
+            const cleanAdmin = String(adminNum || '').replace(/\D/g, '');
+            if (!cleanAdmin) continue;
+            const sentImg = await sendWhatsAppImageBuffer(
+              effectiveWaConfig,
+              cleanAdmin,
+              slipBuffer,
+              slipMedia.mimeType,
+              adminSlipCaption
+            );
+            if (!sentImg) {
+              await sendWhatsAppText(effectiveWaConfig, cleanAdmin, adminSlipCaption).catch(() => {});
+            }
+          }
+
+          // 3. Also send instant Telegram Alert (24/7 guaranteed backup even outside Meta 24h window!)
           if (waConfig.notifyTelegramOnOrder) {
             try {
               const rec = await prisma.category.findUnique({ where: { slug: TWO_FA_CONFIG_SLUG } });
@@ -863,14 +1151,15 @@ exports.receiveWebhook = async (req, res) => {
               for (const entry of phones) {
                 const chatId = String(entry?.telegramChatId || entry?.callMeBotKey || '').trim();
                 if (!/^-?\d{5,20}$/.test(chatId) || !botToken) continue;
-                await fetch(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendMessage`, {
+                // Send actual slip photo + full caption to Telegram too!
+                const tgForm = new FormData();
+                tgForm.append('chat_id', chatId);
+                tgForm.append('caption', adminSlipCaption.replace(/\*/g, '').slice(0, 1000));
+                tgForm.append('photo', new Blob([slipBuffer], { type: slipMedia.mimeType || 'image/jpeg' }), 'slip.jpg');
+                await fetch(`https://api.telegram.org/bot${encodeURIComponent(botToken)}/sendPhoto`, {
                   method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({
-                    chat_id: chatId,
-                    text: `🧾 *PAYMENT SLIP RECEIVED (WHATSAPP)*\nOrder ID: \`${shortId}\`\nCustomer: ${targetOrder.customerName} (${targetOrder.customerPhone})\nTotal: LKR ${Number(targetOrder.totalAmount || 0).toLocaleString('en-US')}\nView slip in Admin → Orders: https://techla.lk/admin`,
-                    parse_mode: 'Markdown',
-                  }),
+                  body: tgForm,
+                  signal: AbortSignal.timeout(8000),
                 }).catch(() => {});
               }
             } catch {
@@ -939,16 +1228,29 @@ exports.receiveWebhook = async (req, res) => {
     }
 
     // Send WhatsApp reply from the EXACT TECHLA number that received the customer's message!
-    await sendWhatsAppText(effectiveWaConfig, fromPhone, finalReplyText);
-
-    // If customer selected LankaQR, immediately send the Official TECHLA LankaQR image right in WhatsApp!
-    if (createdOrderInfo?.paymentMethod === 'lankaqr') {
-      await sendWhatsAppImage(
+    if (createdOrderInfo) {
+      // Send Branded TECHLA Logo Image WITH the Order Confirmed Receipt as caption (fallback to text if image fails)
+      const sentLogoCard = await sendWhatsAppImage(
         effectiveWaConfig,
         fromPhone,
-        'https://techla.lk/lanka-qr.jpg',
-        `TECHLA (PVT) LTD — Official LankaQR\nOrder ${createdOrderInfo.shortId} • Total: LKR ${Number(createdOrderInfo.order.totalAmount || 0).toLocaleString('en-US')}\nScan with any Sri Lankan Bank App & reply with your payment screenshot here!`
+        'https://techla.lk/logo.png',
+        finalReplyText
       );
+      if (!sentLogoCard) {
+        await sendWhatsAppText(effectiveWaConfig, fromPhone, finalReplyText);
+      }
+
+      // If customer selected LankaQR, immediately send the Official TECHLA LankaQR image right below!
+      if (createdOrderInfo.paymentMethod === 'lankaqr') {
+        await sendWhatsAppImage(
+          effectiveWaConfig,
+          fromPhone,
+          'https://techla.lk/lanka-qr.jpg',
+          `TECHLA (PVT) LTD — Official LankaQR\nOrder ${createdOrderInfo.shortId} • Total: LKR ${Number(createdOrderInfo.order.totalAmount || 0).toLocaleString('en-US')}\nScan with any Sri Lankan Bank App & reply with your payment screenshot here!`
+        );
+      }
+    } else {
+      await sendWhatsAppText(effectiveWaConfig, fromPhone, finalReplyText);
     }
 
     const now = new Date().toISOString();
