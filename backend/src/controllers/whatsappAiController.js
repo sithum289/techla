@@ -304,7 +304,7 @@ When creating an order, set "createOrder" to:
     userParts.push({ text: `NEW CUSTOMER MESSAGE:\n${userMessageText}` });
   }
 
-  const modelsToTry = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+  const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-2.5-flash'];
   let lastErr = 'Gemini API unavailable';
 
   for (const model of modelsToTry) {
