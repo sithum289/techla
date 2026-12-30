@@ -47,6 +47,7 @@ export default function AdminDashboard() {
   // Orders Filter & Reviews Moderation State
   const [orderStatusFilter, setOrderStatusFilter] = useState('ALL');
   const [orderSourceFilter, setOrderSourceFilter] = useState('ALL'); // 'ALL' | 'WHATSAPP_AI' | 'WEBSITE'
+  const [previewSlipUrl, setPreviewSlipUrl] = useState('');
   const isWhatsAppAiOrder = (o) => /whatsapp\s*ai\s*order/i.test(String(o?.notes || ''));
   const [reviewsList, setReviewsList] = useState([]);
   const [reviewStatusFilter, setReviewStatusFilter] = useState('ALL');
@@ -3031,15 +3032,14 @@ export default function AdminDashboard() {
                           {order.paymentReceipt && (
                             String(order.paymentReceipt).startsWith('data:image/') ||
                             String(order.paymentReceipt).startsWith('http') ? (
-                              <a
-                                href={order.paymentReceipt}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 mt-1.5 px-2 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300"
+                              <button
+                                type="button"
+                                onClick={() => setPreviewSlipUrl(order.paymentReceipt)}
+                                className="inline-flex items-center gap-1.5 mt-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-[10px] font-extrabold text-emerald-700 dark:text-emerald-300 transition-all"
                               >
                                 <i className="fa-solid fa-receipt" />
-                                <span>View Uploaded Slip ↗</span>
-                              </a>
+                                <span>View Uploaded Slip</span>
+                              </button>
                             ) : (
                               <span className="text-[10px] text-slate-500 block truncate font-mono mt-0.5">
                                 Ref: {order.paymentReceipt}
@@ -4914,6 +4914,40 @@ export default function AdminDashboard() {
         )}
 
       </div>
+
+      {/* Payment Slip Lightbox Preview Modal (Zero-download in-page view) */}
+      {previewSlipUrl && (
+        <div
+          className="fixed inset-0 z-[100] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setPreviewSlipUrl('')}
+        >
+          <div
+            className="relative max-w-lg w-full bg-white dark:bg-[#071126] rounded-3xl p-4 border border-slate-200 dark:border-white/15 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100 dark:border-white/10">
+              <span className="font-heading font-black text-sm text-slate-900 dark:text-white flex items-center gap-2">
+                <i className="fa-solid fa-receipt text-emerald-500" />
+                <span>Uploaded Payment Slip</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewSlipUrl('')}
+                className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-white/10 hover:bg-rose-500 hover:text-white flex items-center justify-center text-xs font-bold transition-all"
+              >
+                <i className="fa-solid fa-xmark" />
+              </button>
+            </div>
+            <div className="rounded-2xl overflow-hidden bg-slate-100 dark:bg-black/40 flex items-center justify-center max-h-[75vh]">
+              <img
+                src={previewSlipUrl}
+                alt="Customer Payment Slip"
+                className="max-h-[72vh] w-auto object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Admin Quotation Printable Modal */}
       {isAdminQuotationModalOpen && (

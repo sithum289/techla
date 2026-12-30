@@ -11,6 +11,7 @@ try {
 
 const WA_CONFIG_SLUG = 'system-whatsapp-ai-config';
 const WA_SESSIONS_SLUG = 'system-whatsapp-ai-sessions';
+const WA_USED_SLIPS_SLUG = 'system-whatsapp-used-slips';
 const MARKETING_CONFIG_SLUG = 'system-marketing-config';
 const TWO_FA_CONFIG_SLUG = 'system-admin-2fa-config';
 const CHECKOUT_CONFIG_SLUG = 'system-checkout-config';
@@ -67,6 +68,34 @@ const saveWaConfig = async (cfg) => {
 const loadSessions = async () => {
   const rec = await prisma.category.findUnique({ where: { slug: WA_SESSIONS_SLUG } });
   return rec && Array.isArray(rec.columns) ? rec.columns : [];
+};
+
+const loadUsedSlips = async () => {
+  const rec = await prisma.category.findUnique({ where: { slug: WA_USED_SLIPS_SLUG } });
+  return rec && Array.isArray(rec.columns) ? rec.columns : [];
+};
+
+const recordUsedSlip = async ({ hash, refNo, orderId }) => {
+  const list = await loadUsedSlips();
+  const next = [
+    { hash: hash || '', refNo: String(refNo || '').trim().toUpperCase(), orderId: orderId || '', at: new Date().toISOString() },
+    ...list,
+  ].slice(0, 1000);
+  await prisma.category.upsert({
+    where: { slug: WA_USED_SLIPS_SLUG },
+    update: { name: 'SYSTEM WHATSAPP USED SLIPS', icon: 'fa-shield-halved', order: 991, columns: next },
+    create: { slug: WA_USED_SLIPS_SLUG, name: 'SYSTEM WHATSAPP USED SLIPS', icon: 'fa-shield-halved', order: 991, columns: next },
+  });
+};
+
+const findDuplicateSlip = async (hash, refNo) => {
+  const list = await loadUsedSlips();
+  const cleanRef = String(refNo || '').trim().toUpperCase();
+  return list.find(
+    (item) =>
+      (hash && item.hash && item.hash === hash) ||
+      (cleanRef && cleanRef.length >= 5 && item.refNo && item.refNo === cleanRef)
+  ) || null;
 };
 
 const saveSessions = async (sessions) => {
@@ -675,8 +704,9 @@ EXPECTED ORDER DETAILS:
 CHECK FOR:
 1. Is this actually a bank transfer / LankaQR / FriMi / Genie / Solo / BOC / HNB / Commercial / Sampath / Peoples / Seylan / NTB receipt? (If it is a random photo, selfie, blank image, or product photo -> isPaymentReceipt: false, verdict: "FAKE_OR_NOT_RECEIPT").
 2. Does the paid amount match LKR ${expectedAmount}? (Allow +/- LKR 50 tolerance; if clearly less or missing -> verdict: "SUSPICIOUS").
-3. Are there obvious signs of Photoshop/editing (mismatched fonts, erased digits, status "Failed"/"Pending"/"Cancelled")? -> verdict: "SUSPICIOUS" or "FAKE_OR_NOT_RECEIPT".
-4. Extract Bank/App name, Transaction Reference ID, Paid Amount (number), and Recipient Name.
+3. DATE FRESHNESS CHECK (CRITICAL): Extract the transaction date shown on the slip ("detectedDate" in YYYY-MM-DD format). Compare it with Today's Date in Sri Lanka (${todaySlt}). If the slip date is MORE than 2 days older than today (an old/reused past receipt) -> set "dateIsRecent": false and "verdict": "SUSPICIOUS" with reason mentioning the old date!
+4. Are there obvious signs of Photoshop/editing (mismatched fonts, erased digits, status "Failed"/"Pending"/"Cancelled")? -> verdict: "SUSPICIOUS" or "FAKE_OR_NOT_RECEIPT".
+5. Extract Bank/App name, Transaction Reference ID, Paid Amount (number), Recipient Name, and Transaction Date.
 
 Respond ONLY with raw JSON (no markdown):
 {
@@ -684,57 +714,64 @@ Respond ONLY with raw JSON (no markdown):
   "verdict": "LIKELY_GENUINE" | "SUSPICIOUS" | "FAKE_OR_NOT_RECEIPT",
   "detectedAmount": 1690,
   "amountMatches": true,
+  "detectedDate": "2026-12-30",
+  "dateIsRecent": true,
   "detectedRefNo": "REF123456",
   "detectedBank": "HNB / LankaQR",
   "detectedRecipient": "TECHLA (PVT) LTD",
   "reason": "Short 1-sentence explanation of why it looks genuine or suspicious"
 }`;
 
-  try {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64Image } },
-                { text: prompt },
-              ],
+  const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+  for (const model of modelsToTry) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  { inline_data: { mime_type: mimeType || 'image/jpeg', data: base64Image } },
+                  { text: prompt },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 400,
+              responseMimeType: 'application/json',
             },
-          ],
-          generationConfig: {
-            temperature: 0.1,
-            maxOutputTokens: 400,
-            responseMimeType: 'application/json',
-          },
-        }),
-        signal: AbortSignal.timeout(10000),
-      }
-    );
-    const data = await res.json();
-    if (!res.ok) return fallback;
-    const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const parsed = JSON.parse(raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
-    return {
-      isPaymentReceipt: Boolean(parsed.isPaymentReceipt),
-      verdict: ['LIKELY_GENUINE', 'SUSPICIOUS', 'FAKE_OR_NOT_RECEIPT'].includes(parsed.verdict)
-        ? parsed.verdict
-        : 'NEEDS_MANUAL_CHECK',
-      detectedAmount: parsed.detectedAmount !== undefined && parsed.detectedAmount !== null ? Number(parsed.detectedAmount) : null,
-      amountMatches: parsed.amountMatches !== undefined ? Boolean(parsed.amountMatches) : null,
-      detectedRefNo: String(parsed.detectedRefNo || '').trim(),
-      detectedBank: String(parsed.detectedBank || '').trim(),
-      detectedRecipient: String(parsed.detectedRecipient || '').trim(),
-      reason: String(parsed.reason || '').trim() || fallback.reason,
-    };
-  } catch (e) {
-    console.warn('[WhatsApp AI] Slip AI verification error:', e.message);
-    return fallback;
+          }),
+          signal: AbortSignal.timeout(15000),
+        }
+      );
+      const data = await res.json();
+      if (!res.ok) continue;
+      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const parsed = JSON.parse(raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
+      return {
+        isPaymentReceipt: Boolean(parsed.isPaymentReceipt),
+        verdict: ['LIKELY_GENUINE', 'SUSPICIOUS', 'FAKE_OR_NOT_RECEIPT'].includes(parsed.verdict)
+          ? parsed.verdict
+          : 'NEEDS_MANUAL_CHECK',
+        detectedAmount: parsed.detectedAmount !== undefined && parsed.detectedAmount !== null ? Number(parsed.detectedAmount) : null,
+        amountMatches: parsed.amountMatches !== undefined ? Boolean(parsed.amountMatches) : null,
+        detectedDate: String(parsed.detectedDate || '').trim(),
+        dateIsRecent: parsed.dateIsRecent !== undefined ? Boolean(parsed.dateIsRecent) : true,
+        detectedRefNo: String(parsed.detectedRefNo || '').trim(),
+        detectedBank: String(parsed.detectedBank || '').trim(),
+        detectedRecipient: String(parsed.detectedRecipient || '').trim(),
+        reason: String(parsed.reason || '').trim() || fallback.reason,
+      };
+    } catch (e) {
+      console.warn(`[WhatsApp AI] Slip AI verification error (${model}):`, e.message);
+    }
   }
+  return fallback;
 };
 
 const sendWhatsAppImage = async (waConfig, toPhone, imageUrl, caption = '') => {
@@ -1022,6 +1059,20 @@ exports.receiveWebhook = async (req, res) => {
             shippingAddress: pending.deliveryAddress,
           };
 
+          const slipBufForHash = Buffer.from(slipMedia.base64, 'base64');
+          const slipHash = crypto.createHash('sha256').update(slipBufForHash).digest('hex');
+
+          // LAYER 1 REPLAY BLOCK: Reject exact duplicate slip image BEFORE calling AI!
+          const dupByImage = await findDuplicateSlip(slipHash, '');
+          if (dupByImage) {
+            await sendWhatsAppText(
+              effectiveWaConfig,
+              fromPhone,
+              `⚠️ Me payment slip eka kalin order ekakata (${dupByImage.orderId || 'previous order'}) danatamath use karala thiyana slip ekak!\n\nAluth order eka confirm karanna aluthin payment karapu *fresh receipt screenshot* ekak ewanna.`
+            );
+            return;
+          }
+
           const slipCheck = await verifyPaymentSlipWithAI(
             apiKey,
             slipMedia.base64,
@@ -1030,12 +1081,26 @@ exports.receiveWebhook = async (req, res) => {
             storeCtx
           );
 
-          // Block fake / unreadable images BEFORE creating any Order in DB — BUT STILL forward to Admins for 2-second manual failsafe check so NO real paying customer is ever missed!
-          if (slipCheck.verdict === 'FAKE_OR_NOT_RECEIPT') {
+          // LAYER 2 REPLAY BLOCK: Reject reused Bank Transaction Reference No even if re-screenshot!
+          const dupByRef = slipCheck.detectedRefNo ? await findDuplicateSlip('', slipCheck.detectedRefNo) : null;
+          if (dupByRef) {
+            slipCheck.verdict = 'FAKE_OR_NOT_RECEIPT';
+            slipCheck.reason = `Duplicate Bank Reference (${slipCheck.detectedRefNo}) already used on order ${dupByRef.orderId || 'earlier'}`;
+          }
+
+          // STRICT FAIL-CLOSED GATE: ONLY auto-place Order & send Track Number if AI explicitly verifies LIKELY_GENUINE, recent date (<= 2 days), matching amount, and non-duplicate!
+          const isAutoApproved =
+            slipCheck.isPaymentReceipt === true &&
+            slipCheck.verdict === 'LIKELY_GENUINE' &&
+            slipCheck.amountMatches !== false &&
+            slipCheck.dateIsRecent !== false &&
+            !dupByRef;
+
+          if (!isAutoApproved) {
             await sendWhatsAppText(
               effectiveWaConfig,
               fromPhone,
-              `⚠️ Ewapu receipt photo eka auto-verify karanna poddak amaru una (${slipCheck.reason}).\n\nKarunakarala *LKR ${Number(pending.totalAmount || 0).toLocaleString('en-US')}* gewapu clear receipt screenshot ekak aaye ewanna — naththam ape team eka (+94 75 640 4100) manually check karala ikmaninma confirm karannam!`
+              `⚠️ Ewapu photo eka valid payment receipt ekak widiyata auto-verify karanna bari una (${slipCheck.reason}).\n\nOrder eka confirm karanna *LKR ${Number(pending.totalAmount || 0).toLocaleString('en-US')}* gewapu clear Bank / LankaQR payment receipt screenshot ekak ewanna — naththam ape team eka (+94 75 640 4100) manually check karala confirm karannam!`
             );
 
             const failSafeCaption = [
@@ -1088,11 +1153,11 @@ exports.receiveWebhook = async (req, res) => {
           // Slip passed AI check -> NOW create the REAL Order in PostgreSQL!
           const created = await createConfirmedOrderFromAI(pending, storeCtx, fromPhone);
           if (created) {
-            const slipDataUrl = `data:${slipMedia.mimeType || 'image/jpeg'};base64,${slipMedia.base64}`;
-            const receiptValue =
-              slipDataUrl.length <= 600000
-                ? slipDataUrl
-                : `WhatsApp Slip Uploaded (${new Date().toLocaleString('en-LK', { timeZone: 'Asia/Colombo' })})`;
+            // ZERO DB IMAGE BLOAT: Do NOT store heavy Base64 slip images in PostgreSQL!
+            // Full slip photo is forwarded directly to Admin WhatsApp (0768427412 / 0756404100) & Telegram!
+            const receiptValue = slipCheck.detectedRefNo
+              ? `Ref: ${slipCheck.detectedRefNo} (${slipCheck.detectedBank || 'WhatsApp Slip — Sent to Admin WA & Telegram'})`
+              : `WhatsApp Slip Sent to Admin WA & Telegram (${new Date().toLocaleString('en-LK', { timeZone: 'Asia/Colombo' })})`;
 
             const nextPaymentStatus = slipCheck.verdict === 'LIKELY_GENUINE' ? 'ai_verified_slip' : 'slip_flagged';
             const aiNoteTag = `AI Slip: ${slipCheck.verdict}${slipCheck.detectedAmount ? ` (LKR ${slipCheck.detectedAmount})` : ''}${slipCheck.detectedRefNo ? ` Ref:${slipCheck.detectedRefNo}` : ''} — ${slipCheck.reason}`;
@@ -1106,7 +1171,8 @@ exports.receiveWebhook = async (req, res) => {
               },
             });
 
-            // Clear pendingPrepaidOrder & store confirmed order ID in session
+            // Clear pendingPrepaidOrder, record used slip hash+refNo (prevents reuse!), & store confirmed order ID
+            await recordUsedSlip({ hash: slipHash, refNo: slipCheck.detectedRefNo, orderId: created.shortId }).catch(() => {});
             existingSession.pendingPrepaidOrder = null;
             existingSession.lastOrderId = created.shortId;
             existingSession.lastOrderFullId = created.order.id;
@@ -1244,12 +1310,11 @@ exports.receiveWebhook = async (req, res) => {
             ? targetOrder.items.map((it) => `${it.quantity}× ${it.title} (LKR ${Number(it.price * it.quantity).toLocaleString('en-US')})`).join(', ')
             : 'Order Items';
 
-          // Keep DB lightweight: store inline base64 if <= 450KB, otherwise concise marker
-          const slipDataUrl = `data:${slipMedia.mimeType || 'image/jpeg'};base64,${slipMedia.base64}`;
-          const receiptValue =
-            slipDataUrl.length <= 600000
-              ? slipDataUrl
-              : `WhatsApp Slip Uploaded (${new Date().toLocaleString('en-LK', { timeZone: 'Asia/Colombo' })})`;
+          // ZERO DB IMAGE BLOAT: Do NOT store heavy Base64 slip images in PostgreSQL!
+          // Full slip photo is forwarded directly to Admin WhatsApp (0768427412 / 0756404100) & Telegram!
+          const receiptValue = slipCheck.detectedRefNo
+            ? `Ref: ${slipCheck.detectedRefNo} (${slipCheck.detectedBank || 'WhatsApp Slip — Sent to Admin WA & Telegram'})`
+            : `WhatsApp Slip Sent to Admin WA & Telegram (${new Date().toLocaleString('en-LK', { timeZone: 'Asia/Colombo' })})`;
 
           const nextPaymentStatus =
             slipCheck.verdict === 'LIKELY_GENUINE'
