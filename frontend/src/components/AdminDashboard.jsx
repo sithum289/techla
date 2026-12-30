@@ -749,6 +749,32 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleDeleteOrder = async (order) => {
+    const shortId = '#' + String(order.id || '').slice(0, 8).toUpperCase();
+    if (
+      !window.confirm(
+        `Permanently delete ${order.status} order ${shortId} (${order.customerName})? This frees database storage and cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    try {
+      const res = await fetch(`${API_BASE_URL}/orders/${order.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'Failed to delete order');
+        return;
+      }
+      fetchOrders();
+    } catch (err) {
+      console.error(err);
+      alert('Failed to delete order');
+    }
+  };
+
   const handleToggleStock = async (id) => {
     try {
       const res = await fetch(`${API_BASE_URL}/products/${id}/toggle-stock`, {
@@ -2993,6 +3019,18 @@ export default function AdminDashboard() {
                             <option value="DELIVERED">DELIVERED (COMPLETED)</option>
                             <option value="CANCELLED">CANCELLED</option>
                           </select>
+
+                          {(order.status === 'CANCELLED' || order.status === 'DELIVERED') && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteOrder(order)}
+                              className="px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-600 text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/30 text-[11px] font-bold flex items-center gap-1.5 transition-all active:scale-95"
+                              title="Permanently delete this Cancelled / Completed order to free DB storage"
+                            >
+                              <i className="fa-solid fa-trash-can text-[10px]" />
+                              <span>Delete</span>
+                            </button>
+                          )}
                         </div>
                       </div>
 

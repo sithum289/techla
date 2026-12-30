@@ -11,5 +11,6 @@ router.get('/my', verifyToken, orderController.getMyOrders);
 // Admin Order Routes
 router.get('/', requireAdmin, orderController.getAllOrders);
 router.patch('/:id/status', requireAdmin, orderController.updateOrderStatus);
+router.delete('/:id', requireAdmin, orderController.deleteOrder);
 
 module.exports = router;
