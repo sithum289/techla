@@ -192,19 +192,31 @@ const saveConfig = async (config) => {
 
 const formatLkr = (val) => `LKR ${Number(val || 0).toLocaleString('en-US')}`;
 
+const formatWhatsappDisplay = (num) => {
+  const d = String(num || '94717427412').replace(/\D/g, '');
+  const norm = d.startsWith('0') && d.length === 10 ? `94${d.slice(1)}` : d.startsWith('94') ? d : '94717427412';
+  return norm.length === 11 ? `+${norm.slice(0, 2)} ${norm.slice(2, 4)} ${norm.slice(4, 7)} ${norm.slice(7)}` : `+${norm}`;
+};
+
 const getStoreMeta = async () => {
   try {
     const settings = await prisma.siteSetting.findFirst();
+    const waDigits = String(settings?.whatsappNumber || '94717427412').replace(/\D/g, '');
+    const waNorm = waDigits.startsWith('0') && waDigits.length === 10 ? `94${waDigits.slice(1)}` : waDigits || '94717427412';
     return {
       hotline: settings?.hotlinePhone || '+94 75 640 4100',
-      whatsapp: settings?.whatsappNumber || '94756404100',
+      whatsapp: waNorm,
+      whatsappDisplay: formatWhatsappDisplay(waNorm),
+      whatsappLink: `https://wa.me/${waNorm}`,
       address: settings?.showroomAddress || 'No. 13/6, Nugapitiya, Matale',
       email: settings?.storeEmail || 'support@techla.lk',
     };
   } catch {
     return {
       hotline: '+94 75 640 4100',
-      whatsapp: '94756404100',
+      whatsapp: '94717427412',
+      whatsappDisplay: '+94 71 742 7412',
+      whatsappLink: 'https://wa.me/94717427412',
       address: 'No. 13/6, Nugapitiya, Matale',
       email: 'support@techla.lk',
     };
@@ -502,15 +514,16 @@ Create a complete social media campaign for this product:
 - Regular Price: ${product.originalPrice ? 'LKR ' + Number(product.originalPrice).toLocaleString('en-US') : 'N/A'}
 - Warranty/Condition: ${product.condition || 'Official Warranty'}
 - Description: ${String(product.description || '').slice(0, 400)}
-- Hotline: ${storeMeta.hotline}
+- 24/7 Instant WhatsApp Order Number (ALWAYS feature this prominently as the primary 24/7 order CTA!): ${storeMeta.whatsappDisplay} (${storeMeta.whatsappLink})
+- Store Hotline: ${storeMeta.hotline}
 - Address: ${storeMeta.address}
 - Campaign Tone: ${tone}
 - Language Rule: ${langInstruction}
 
 Return ONLY valid JSON with these exact keys (no markdown fences):
 {
-  "facebookCaption": "Full engaging Facebook post with emojis, price, Koko 3x, delivery info, hotline & hashtags",
-  "instagramCaption": "Punchy Instagram caption with spacing, CTA to link in bio techla.lk & hashtags",
+  "facebookCaption": "Full engaging Facebook post with emojis, price, delivery info, prominent 24/7 Instant WhatsApp Order CTA (${storeMeta.whatsappDisplay} / ${storeMeta.whatsappLink}), website techla.lk, hotline & hashtags",
+  "instagramCaption": "Punchy Instagram caption with spacing, 24/7 WhatsApp order number (${storeMeta.whatsappDisplay}), CTA to link in bio techla.lk & hashtags",
   "tiktokCaption": "Short punchy TikTok caption under 220 chars with hashtags",
   "tiktokScript": [
     {"time": "0-3s (Hook)", "visual": "...", "audio": "..."},

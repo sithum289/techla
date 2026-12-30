@@ -2303,14 +2303,15 @@ export default function AdminDashboard() {
                     <div className="p-2.5 border-t border-slate-100 dark:border-white/5 bg-slate-50/50 dark:bg-white/5 flex items-center justify-between gap-2">
                       <button
                         onClick={() => handleToggleStock(p.id)}
-                        className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1 ${
+                        title={p.inStock ? 'Currently In Stock — Click to mark Sold Out' : 'Currently Sold Out — Click to mark In Stock'}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all flex items-center gap-1 ${
                           p.inStock
-                            ? 'bg-rose-500/10 text-rose-500 hover:bg-rose-500 hover:text-white'
-                            : 'bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500 hover:text-white'
+                            ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-rose-500 hover:text-white'
+                            : 'bg-rose-500/10 text-rose-500 hover:bg-emerald-500 hover:text-white'
                         }`}
                       >
-                        <i className={`fa-solid ${p.inStock ? 'fa-ban' : 'fa-check'}`} />
-                        <span>{p.inStock ? 'Sold Out' : 'In Stock'}</span>
+                        <i className={`fa-solid ${p.inStock ? 'fa-circle-check' : 'fa-ban'}`} />
+                        <span>{p.inStock ? 'In Stock' : 'Sold Out'}</span>
                       </button>
 
                       <div className="flex items-center gap-1">
