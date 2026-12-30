@@ -218,38 +218,38 @@ const searchLiveProducts = async (latestQueryText, historyFallbackText = '') => 
   const expandKeywords = (raw) => {
     let text = String(raw || '').toLowerCase();
     const synonymMap = [
-      // Smart Accessories & Gadgets
-      [/පවර්\s*බෑන්ක්|power\s*bank|powerbank/i, 'power bank mah'],
-      [/චාජර්|charg\w*|chager|adapter|dock/i, 'charger fast charger car charger adapter'],
-      [/කේබල්|cabl\w*|cale\w*|wire|type\s*c|lightning/i, 'cable data cable type c lightning'],
-      [/හෑන්ඩ්ස්ෆ්‍රී|ඉයර්බඩ්|earbud|airpod|headset|earphone|handsfree|neckband/i, 'earbud earphone handsfree airpod neckband'],
-      [/වොච්|watch|smartwatch/i, 'smart watch'],
-      [/ස්පීකර්|speaker|bluetooth|soundbar|subwoofer|home\s*theater/i, 'speaker bluetooth soundbar audio'],
-      [/පෙන්|pen\s*drive|flash|memory|sd\s*card|ssd|hdd/i, 'pen drive memory card gb ssd hdd'],
-      [/ටෝච්|ලයිට්|light|torch|flash\s*light/i, 'flash light'],
+      // Smart Accessories & Gadgets (Sinhala / Tamil / English)
+      [/පවර්\s*බෑන්ක්|பவர்\s*பேங்க்|power\s*bank|powerbank/i, 'power bank mah'],
+      [/චාජර්|சார்ஜர்|charg\w*|chager|adapter|dock/i, 'charger fast charger car charger adapter'],
+      [/කේබල්|கேபிள்|cabl\w*|cale\w*|wire|type\s*c|lightning/i, 'cable data cable type c lightning'],
+      [/හෑන්ඩ්ස්ෆ්‍රී|ඉයර්බඩ්|இயர்பட்|ஹெட்செட்|earbud|airpod|headset|earphone|handsfree|neckband/i, 'earbud earphone handsfree airpod neckband'],
+      [/වොච්|வாட்ச்|watch|smartwatch/i, 'smart watch'],
+      [/ස්පීකර්|ஸ்பீக்கர்|speaker|bluetooth|soundbar|subwoofer|home\s*theater/i, 'speaker bluetooth soundbar audio'],
+      [/පෙන්|பென்\s*டிரைவ்|pen\s*drive|flash|memory|sd\s*card|ssd|hdd/i, 'pen drive memory card gb ssd hdd'],
+      [/ටෝච්|ලයිට්|டார்ச்|லைட்|light|torch|flash\s*light/i, 'flash light'],
       [/හෝල්ඩර්|mount|stand|holder|case|cover|socket|power\s*strip/i, 'mount holder stand case cover socket'],
       [/oms|omz|onesam|xpert/i, 'oms onesam xpert'],
       // Smart Devices & IT Hardware
-      [/කොම්පියුටර්|පීසී|\bpc\b|\bpcs\b|desktop|computer|\bcpu\b|full\s*set|monitor/i, 'desktop cpu full set intel core i5 i3 monitor'],
-      [/ලැප්ටොප්|laptop|notebook|macbook/i, 'laptop notebook'],
-      [/ෆෝන්|phone|mobile|smartphone|iphone|samsung|xiaomi|redmi|honor|vivo|oppo/i, 'mobile phone smartphone'],
-      [/ටැබ්|tablet|ipad/i, 'tablet ipad'],
-      [/ටීවී|\btv\b|smart\s*tv|google\s*tv|android\s*tv|led\s*tv/i, 'smart tv television display'],
-      [/ප්‍රින්ටර්|printer|scanner|toner|ink/i, 'printer scanner'],
+      [/කොම්පියුටර්|පීසී|கம்ப்யூட்டர்|\bpc\b|\bpcs\b|desktop|computer|\bcpu\b|full\s*set|monitor/i, 'desktop cpu full set intel core i5 i3 monitor'],
+      [/ලැප්ටොප්|லேப்டாப்|laptop|notebook|macbook/i, 'laptop notebook'],
+      [/ෆෝන්|போன்|மொபைல்|phone|mobile|smartphone|iphone|samsung|xiaomi|redmi|honor|vivo|oppo/i, 'mobile phone smartphone'],
+      [/ටැබ්|டேப்லெட்|tablet|ipad/i, 'tablet ipad'],
+      [/ටීවී|டிவி|\btv\b|smart\s*tv|google\s*tv|android\s*tv|led\s*tv/i, 'smart tv television display'],
+      [/ප්‍රින්ටර්|பிரிண்டர்|printer|scanner|toner|ink/i, 'printer scanner'],
       [/සීසීටීවී|cctv|camera|security|router|wifi|network/i, 'cctv camera security router wifi'],
       [/ප්‍රොජෙක්ටර්|projector|smart\s*board/i, 'projector smart board'],
       [/කීබෝඩ්|මවුස්|keyboard|mouse/i, 'keyboard mouse peripherals'],
       // Home Appliances (Refrigerators, Washing Machines, ACs, Fans, Kitchen, Garment Care, Solar)
-      [/ෆ්‍රිජ්|fridge|refrigerator|freezer|deep\s*freezer|cool\s*box/i, 'refrigerator fridge freezer'],
-      [/වොෂින්|washing|washer|dryer|laundry/i, 'washing machine washer'],
-      [/ඒසී|\bac\b|air\s*condition|inverter\s*ac|air\s*cooler/i, 'air conditioner ac inverter'],
-      [/ෆෑන්|fan|stand\s*fan|table\s*fan|ceiling\s*fan|wall\s*fan|pedestal/i, 'fan air conditioner'],
-      [/බ්ලෙන්ඩර්|blender|mixer|grinder|juicer/i, 'blender mixer kitchen'],
-      [/රයිස්\s*කුකර්|rice\s*cooker|kettle|microwave|oven|air\s*fryer|toaster|gas\s*cooker|induction|hot\s*plate/i, 'kitchen appliance cooker kettle microwave oven fryer'],
-      [/අයන්|iron|steam\s*iron|garment/i, 'iron garment care'],
+      [/ෆ්‍රිජ්|பிரிட்ஜ்|fridge|refrigerator|freezer|deep\s*freezer|cool\s*box/i, 'refrigerator fridge freezer'],
+      [/වොෂින්|வாஷிங்|washing|washer|dryer|laundry/i, 'washing machine washer'],
+      [/ඒසී|ஏசி|\bac\b|air\s*condition|inverter\s*ac|air\s*cooler/i, 'air conditioner ac inverter'],
+      [/ෆෑන්|ஃபேன்|பேன்|fan|stand\s*fan|table\s*fan|ceiling\s*fan|wall\s*fan|pedestal/i, 'fan air conditioner'],
+      [/බ්ලෙන්ඩර්|மிக்ஸி|பிளெண்டர்|blender|mixer|grinder|juicer/i, 'blender mixer kitchen'],
+      [/රයිස්\s*කුකර්|ரைஸ்\s*குக்கர்|rice\s*cooker|kettle|microwave|oven|air\s*fryer|toaster|gas\s*cooker|induction|hot\s*plate/i, 'kitchen appliance cooker kettle microwave oven fryer'],
+      [/අයන්|அயர்ன்|iron|steam\s*iron|garment/i, 'iron garment care'],
       [/වැකියුම්|vacuum|cleaner|mop/i, 'vacuum home care cleaning'],
       [/වෝටර්|water\s*purifier|water\s*filter|dispenser|geyser|heater/i, 'water purifier dispenser'],
-      [/සෝලා|solar|\bups\b|inverter|backup\s*power/i, 'solar power backup ups inverter'],
+      [/සෝලා|சோலார்|solar|\bups\b|inverter|backup\s*power/i, 'solar power backup ups inverter'],
     ];
     for (const [rx, add] of synonymMap) {
       if (rx.test(text)) text += ' ' + add;
@@ -383,6 +383,8 @@ RULES:
    - If the LATEST message is pure English (e.g. "How much is the i5 PC?", "Do you have power banks?") → reply in 100% clean, polite **English** (and write "voiceText" in clean English too, NO Singlish words!).
    - If the LATEST message is Sinhala script (සිංහල) or a Sinhala voice note → reply in natural polite **Sinhala script (සිංහල)** (both "replyText" and "voiceText" in Sinhala).
    - If the LATEST message is Singlish (Romanized Sinhala like "pc price kohomada?", "delivery puluwanda?") → reply in polite natural **Singlish** ("replyText") and write "voiceText" in natural spoken **Sinhala Unicode (සිංහල)** so the Sri Lankan male neural voice pronounces it cleanly!
+   - If the LATEST message is Tamil script (தமிழ்) or a Tamil voice note → reply in natural polite **Sri Lankan Tamil (தமிழ்)** (both "replyText" and "voiceText" in Tamil).
+   - If the LATEST message is Tanglish (Romanized Tamil like "charger evvalavu?", "delivery irukka?", "vilai enna?") → reply in polite natural **Tanglish** ("replyText") and write "voiceText" in natural spoken **Tamil Unicode (தமிழ்)** so the Sri Lankan Tamil male neural voice pronounces it cleanly!
 2. Keep replies short, warm, and WhatsApp-friendly (2–5 lines max). Always quote the exact product price + delivery fee (LKR ${storeCtx.deliveryFee}) when asked about delivery.
 3. ORDER CONFIRMATION & PAYMENT FLOW (CRITICAL — DO NOT LOOP!):
    - To confirm an order, you need 3 things: (a) Product, (b) Customer's Full Name & Delivery Address, (c) Payment Method (${storeCtx.enabledPaymentLabels.join(' / ')}).
@@ -876,13 +878,14 @@ const synthesizeVoiceMp3 = async (text) => {
   const clean = String(text || '').replace(/[*_~`#]/g, '').replace(/https?:\/\/\S+/g, '').trim().slice(0, 320);
   if (!clean) return null;
   const isSinhala = /[\u0D80-\u0DFF]/.test(clean);
+  const isTamil = /[\u0B80-\u0BFF]/.test(clean);
 
-  // Primary: Microsoft Edge Neural Male Voice (100% FREE, natural Sri Lankan Male: si-LK-SameeraNeural)
+  // Primary: Microsoft Edge Neural Male Voice (100% FREE — Sri Lankan Sinhala, Sri Lankan Tamil, or English Male!)
   if (MsEdgeTTS && OUTPUT_FORMAT) {
     let tts = null;
     try {
       tts = new MsEdgeTTS();
-      const voiceName = isSinhala ? 'si-LK-SameeraNeural' : 'en-US-GuyNeural';
+      const voiceName = isSinhala ? 'si-LK-SameeraNeural' : isTamil ? 'ta-LK-KumarNeural' : 'en-US-GuyNeural';
       await Promise.race([
         (async () => {
           await tts.setMetadata(voiceName, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
@@ -908,7 +911,7 @@ const synthesizeVoiceMp3 = async (text) => {
 
   // Fallback: Google TTS
   try {
-    const tl = isSinhala ? 'si' : 'en';
+    const tl = isSinhala ? 'si' : isTamil ? 'ta' : 'en';
     const ttsRes = await fetch(
       `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${tl}&q=${encodeURIComponent(clean.slice(0, 190))}`,
       { headers: { 'User-Agent': 'Mozilla/5.0' } }
