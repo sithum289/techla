@@ -5,6 +5,8 @@ const { requireAdmin } = require('../middleware/auth');
 
 // Short-lived HTTPS poster endpoint for Instagram Graph API direct branded poster publishing
 router.get('/poster-temp/:token', marketingController.serveTempPoster);
+// CORS-safe image proxy so Firebase Storage product photos render on HTML5 poster canvas
+router.get('/image-proxy', marketingController.proxyMarketingImage);
 
 // External AI Agent (n8n / Zapier / GitHub Actions Daily Cron) — FORCED to PENDING_APPROVAL
 router.post('/agent-draft', marketingController.ingestExternalAgentDraft);

@@ -102,6 +102,50 @@ exports.serveTempPoster = (req, res) => {
   return res.status(404).send('Poster expired');
 };
 
+// Safe CORS-enabled image proxy for client-side Auto Promo Poster <canvas> rendering
+// (Allows Firebase Storage product images to draw cleanly onto HTML5 canvas without CORS taint)
+const ALLOWED_PROXY_HOSTS = new Set([
+  'firebasestorage.googleapis.com',
+  'techla.lk',
+  'www.techla.lk',
+  'techlabackend.techla.lk',
+]);
+
+exports.proxyMarketingImage = async (req, res) => {
+  try {
+    const rawUrl = String(req.query.url || '').trim();
+    if (!rawUrl) return res.status(400).send('Missing url');
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      return res.status(400).send('Invalid url');
+    }
+    if (parsed.protocol !== 'https:' || !ALLOWED_PROXY_HOSTS.has(parsed.hostname.toLowerCase())) {
+      return res.status(403).send('Host not allowed');
+    }
+
+    const upstream = await fetch(parsed.toString(), {
+      signal: AbortSignal.timeout(10000),
+      headers: { Accept: 'image/*,*/*;q=0.8' },
+    });
+    if (!upstream.ok) return res.status(upstream.status).send('Upstream image error');
+
+    const contentType = String(upstream.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.startsWith('image/')) {
+      return res.status(415).send('Not an image');
+    }
+
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.send(buf);
+  } catch (err) {
+    return res.status(502).send('Image proxy failed');
+  }
+};
+
 const DEFAULT_CONFIG = {
   requireAdminApproval: true, // HARD-LOCKED: AI agents can NEVER bypass Admin approval
   defaultLanguage: 'english',

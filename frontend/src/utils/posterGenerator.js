@@ -4,17 +4,37 @@
  * promotional posters directly from live product data + images.
  */
 
-const loadImageSafe = (src) =>
+import { API_BASE_URL } from '../constants/api';
+
+const tryLoadImg = (url, useCors = false) =>
   new Promise((resolve) => {
-    if (!src) return resolve(null);
     const img = new Image();
-    if (/^https?:\/\//i.test(src) && !src.startsWith(window.location.origin)) {
-      img.crossOrigin = 'anonymous';
-    }
+    if (useCors) img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    img.src = src;
+    img.src = url;
   });
+
+const loadImageSafe = async (src) => {
+  if (!src) return null;
+  const trimmed = String(src).trim();
+  if (!trimmed) return null;
+
+  // Data URLs & same-origin /products/... images load directly with zero CORS issues
+  if (trimmed.startsWith('data:') || trimmed.startsWith('/') || trimmed.startsWith(window.location.origin)) {
+    return tryLoadImg(trimmed, false);
+  }
+
+  // External HTTPS images (e.g. Firebase Storage OMS photos): load via our CORS-enabled backend proxy first
+  if (/^https?:\/\//i.test(trimmed)) {
+    const proxyUrl = `${API_BASE_URL}/marketing/image-proxy?url=${encodeURIComponent(trimmed)}`;
+    const proxied = await tryLoadImg(proxyUrl, true);
+    if (proxied) return proxied;
+    return tryLoadImg(trimmed, true);
+  }
+
+  return tryLoadImg(trimmed, false);
+};
 
 const drawRoundedRect = (ctx, x, y, w, h, r) => {
   const radius = Math.min(r, w / 2, h / 2);
